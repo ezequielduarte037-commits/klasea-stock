@@ -1,7 +1,7 @@
 import { supabase } from "@/supabaseClient";
 import { mergeDocumentAttachments } from "@/features/materiales/productDocuments";
 import { fetchDolarOficial } from "@/lib/dolarOficial";
-import { referenciasCompra } from "./costosCompra";
+import { CATALOGO_SECUNDARIO, referenciasCompra } from "./costosCompra";
 
 export const PURCHASE_PHOTOS_BUCKET = "purchase-request-photos";
 
@@ -456,21 +456,71 @@ async function fetchHistorialPreciosCompra(requestId, materialIds) {
   }
 }
 
+/**
+ * Precio vigente de los renglones de Laminación y Maderas, con la unidad de su
+ * material: el precio está por esa unidad (precio_unidad_matriz), así que sólo
+ * sirve de referencia si el renglón se pidió en la misma.
+ */
+async function fetchPreciosSecundariosCompra(items) {
+  const porCircuito = {};
+  for (const item of items) {
+    if (!CATALOGO_SECUNDARIO[item.catalog_source]) continue;
+    (porCircuito[item.catalog_source] ||= new Set()).add(item.material_id);
+  }
+  const circuitos = Object.keys(porCircuito);
+  if (!circuitos.length) return new Map();
+
+  const unidades = new Map();
+  const consultas = circuitos.map(async (circuito) => {
+    const ids = [...porCircuito[circuito]];
+    const [precios, materiales] = await Promise.all([
+      supabase.from("materiales_secundarios_precios")
+        .select("material_id,precio_unidad_matriz,moneda,fecha,created_at")
+        .eq("catalogo", CATALOGO_SECUNDARIO[circuito])
+        .in("material_id", ids)
+        .order("fecha", { ascending: false })
+        .order("created_at", { ascending: false }),
+      circuito === "laminacion"
+        ? supabase.from("laminacion_materiales").select("id,unidad").in("id", ids)
+        : supabase.from("materiales").select("id,unidad:unidad_medida").in("id", ids),
+    ]);
+    if (precios.error) throw precios.error;
+    if (materiales.error) throw materiales.error;
+    for (const row of materiales.data || []) unidades.set(`${circuito}:${row.id}`, row.unidad);
+    return (precios.data || []).map((row) => ({ ...row, circuito }));
+  });
+
+  const vigentes = new Map();
+  for (const row of (await Promise.all(consultas)).flat()) {
+    const clave = `${row.circuito}:${row.material_id}`;
+    if (vigentes.has(clave)) continue; // viene ordenado: el primero es el más nuevo
+    vigentes.set(clave, {
+      id: row.material_id,
+      precio_unitario: row.precio_unidad_matriz,
+      moneda: row.moneda,
+      unidad_medida: unidades.get(clave),
+    });
+  }
+  return vigentes;
+}
+
 export async function fetchReferenciasCompra(requestId, items) {
   const vinculados = items.filter((item) => item.material_id);
   if (!vinculados.length) return { referencias: {}, cotizacion: null, consultaIncompleta: false };
   const ids = [...new Set(vinculados.map((item) => item.material_id))];
   const idsPanol = [...new Set(vinculados.filter((item) => !item.catalog_source || item.catalog_source === "panol")
     .map((item) => item.material_id))];
-  const [historial, catalogo] = await Promise.allSettled([
+  const [historial, catalogo, secundarios] = await Promise.allSettled([
     fetchHistorialPreciosCompra(requestId, ids),
     idsPanol.length
       ? supabase.from("panol_materiales").select("id,precio_unitario,moneda,unidad_medida").in("id", idsPanol)
       : { data: [] },
+    fetchPreciosSecundariosCompra(vinculados),
   ]);
-  const referencias = referenciasCompra(vinculados, historial.value ?? [], catalogo.value?.data ?? []);
+  const referencias = referenciasCompra(vinculados, historial.value ?? [], catalogo.value?.data ?? [], secundarios.value ?? new Map());
   const cotizacion = Object.values(referencias).some((ref) => ref.moneda === "USD") ? await fetchDolarOficial() : null;
-  const consultaIncompleta = historial.status === "rejected" || catalogo.status === "rejected" || Boolean(catalogo.value?.error);
+  const consultaIncompleta = historial.status === "rejected" || catalogo.status === "rejected" || Boolean(catalogo.value?.error)
+    || secundarios.status === "rejected";
   return { referencias, cotizacion, consultaIncompleta };
 }
 

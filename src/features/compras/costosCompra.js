@@ -24,7 +24,16 @@ function claveMaterial(item) {
   return `${item.catalog_source || "panol"}:${item.material_id}`;
 }
 
-export function referenciasCompra(items, historial, productos) {
+// Laminación y Maderas no tienen precio en el catálogo del pañol: lo tienen en
+// materiales_secundarios_precios, cuyo catálogo de maderas se llama "maderas".
+export const CATALOGO_SECUNDARIO = { laminacion: "laminacion", madera: "maderas" };
+
+/**
+ * `productos`: catálogo del pañol ({ id, precio_unitario, moneda, unidad_medida }).
+ * `secundarios`: precios de Laminación y Maderas por `${catalog_source}:${material_id}`,
+ * con la misma forma, para que el catálogo de los tres circuitos se lea igual.
+ */
+export function referenciasCompra(items, historial, productos, secundarios = new Map()) {
   const ultimoPorUnidad = new Map();
   for (const item of historial) {
     const medida = medidaDeCompra(item);
@@ -45,12 +54,16 @@ export function referenciasCompra(items, historial, productos) {
       continue;
     }
 
-    const producto = (!item.catalog_source || item.catalog_source === "panol") && catalogo.get(item.material_id);
+    const producto = CATALOGO_SECUNDARIO[item.catalog_source]
+      ? secundarios.get(claveMaterial(item))
+      : (!item.catalog_source || item.catalog_source === "panol") && catalogo.get(item.material_id);
     const precio = Number(producto?.precio_unitario);
     const moneda = producto?.moneda || "ARS";
     if (precio > 0 && Number.isFinite(precio) && ["ARS", "USD"].includes(moneda)
       && normalizeUnidadMedida(producto.unidad_medida) === unidad) {
-      referencias[item.id] = { precio, moneda, cantidad, unidad, origen: "Catálogo" };
+      const origen = item.catalog_source === "laminacion" ? "Precio de Laminación"
+        : item.catalog_source === "madera" ? "Precio de Maderas" : "Catálogo";
+      referencias[item.id] = { precio, moneda, cantidad, unidad, origen };
     }
   }
   return referencias;
