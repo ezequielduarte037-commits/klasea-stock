@@ -4,7 +4,8 @@ import { autorizarConPin, fetchAutorizadores } from "./autorizacionApi";
 
 /**
  * Alguien de Técnica autoriza con su PIN: se toca su nombre y escribe los 6
- * números. Lo usan el retiro sin tarjeta (mostradores y solicitudes) y la
+ * números. En vez del PIN puede ir un código de un solo uso que esa persona
+ * generó y le pasó al pañol (CodigosTecnica). Lo usan el retiro sin tarjeta (mostradores y solicitudes) y la
  * asignación de tarjetas. Queda registrado quién autorizó.
  */
 export default function AutorizarTecnica({
@@ -52,7 +53,7 @@ export default function AutorizarTecnica({
       onAutorizado?.(aut);
     } catch (err) {
       setError(navigator.onLine === false
-        ? "Sin conexión no se puede verificar el PIN."
+        ? "Sin conexión no se puede verificar el PIN ni el código."
         : err?.message || "No se pudo autorizar.");
       setPin("");
       pinRef.current?.focus();
@@ -92,7 +93,7 @@ export default function AutorizarTecnica({
         </div>
       ) : !lista.length ? (
         <div style={{ fontSize: 12.5, color: "var(--red)", lineHeight: 1.45 }}>
-          Nadie de Técnica tiene PIN todavía. Se crea en Pañol → Tarjetas NFC, con el usuario de Técnica.
+          Nadie de Técnica tiene PIN ni códigos sin usar. Se crean en Pañol → Tarjetas NFC, con el usuario de Técnica.
         </div>
       ) : (
         <>
@@ -110,7 +111,7 @@ export default function AutorizarTecnica({
             ))}
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <label htmlFor="autorizar-pin" style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>PIN</label>
+            <label htmlFor="autorizar-pin" style={{ fontSize: 12, color: "var(--muted)", fontWeight: 600 }}>PIN o código</label>
             <input
               id="autorizar-pin"
               ref={pinRef}

@@ -8,6 +8,7 @@ import CapturaFotoModal from "@/components/CapturaFotoModal";
 import AltaExternoTarjeta from "@/features/panol/AltaExternoTarjeta";
 import AutorizarTecnica from "@/features/panol/autorizacion/AutorizarTecnica";
 import MiPinTecnica from "@/features/panol/autorizacion/MiPinTecnica";
+import CodigosTecnica from "@/features/panol/autorizacion/CodigosTecnica";
 import { fetchMiPin } from "@/features/panol/autorizacion/autorizacionApi";
 import { useResponsive } from "@/hooks/useResponsive";
 import { useToast } from "@/components/ui/Toast";
@@ -311,8 +312,9 @@ export default function TarjetasNfcScreen() {
 
           <div style={{ width: "min(1080px,100%)", margin: "0 auto", padding: isMobile ? "14px 16px 36px" : "20px 28px 44px", boxSizing: "border-box" }}>
             {miPin?.puede ? (
-              <div style={{ marginBottom: 12 }}>
+              <div style={{ marginBottom: 12, display: "grid", gap: 10 }}>
                 <MiPinTecnica estado={miPin} onGuardado={cargarMiPin} toast={toast} />
+                <CodigosTecnica toast={toast} />
               </div>
             ) : null}
             <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3,minmax(0,1fr))", gap: 8, marginBottom: 14 }}>

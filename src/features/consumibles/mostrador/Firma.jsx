@@ -248,7 +248,7 @@ export default function Firma({
                       <HardHat size={15} /> No está registrado: cargar provisorio
                     </button>
                   )) : null}
-                  <div style={{ fontSize: 12, color: "var(--dim)" }}>{exigeTarjeta ? "Después autoriza alguien de Técnica con su PIN." : "Queda registrado como firmado sin tarjeta."}</div>
+                  <div style={{ fontSize: 12, color: "var(--dim)" }}>{exigeTarjeta ? "Después autoriza alguien de Técnica con su PIN o un código suyo." : "Queda registrado como firmado sin tarjeta."}</div>
                 </div>
               ) : (
                 <button type="button" className="ui-btn" style={{ justifySelf: "start", minHeight: 44, borderStyle: "dashed" }} onClick={() => setBuscando(true)}>

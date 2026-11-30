@@ -33,7 +33,7 @@ export async function fetchAutorizadores() {
  */
 export async function autorizarConPin({ tecnicoId, pin, tipo, empleadoId = null, sede = null, motivo = null }) {
   if (!tecnicoId) throw new Error("Elegí quién de Técnica autoriza.");
-  if (!/^\d{6}$/.test(String(pin ?? ""))) throw new Error("El PIN tiene 6 números.");
+  if (!/^\d{6}$/.test(String(pin ?? ""))) throw new Error("El PIN o el código tiene 6 números.");
   const { data, error } = await supabase.rpc("tecnica_autorizar", {
     p_tecnico_id: tecnicoId,
     p_pin: String(pin),
@@ -55,5 +55,28 @@ export async function fetchMiPin() {
 
 export async function guardarMiPin(pin) {
   const { error } = await supabase.rpc("tecnica_guardar_pin", { p_pin: String(pin ?? "") });
+  if (error) throw error;
+}
+
+/**
+ * Códigos de un solo uso (migración 20261130180000): en vez de pasarle el PIN
+ * al pañol, quien autoriza genera un código que sirve una vez y vence a las
+ * 24 horas. El pañolero lo escribe donde va el PIN.
+ */
+export async function generarCodigo() {
+  const { data, error } = await supabase.rpc("tecnica_generar_codigo");
+  if (error) throw error;
+  return data;
+}
+
+/** Los sin usar (con el número) y los de los últimos 7 días. */
+export async function fetchMisCodigos() {
+  const { data, error } = await supabase.rpc("tecnica_mis_codigos");
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function anularCodigo(id) {
+  const { error } = await supabase.rpc("tecnica_anular_codigo", { p_id: id });
   if (error) throw error;
 }

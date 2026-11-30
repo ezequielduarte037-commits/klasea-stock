@@ -334,7 +334,7 @@ function Quien({ exigeTarjeta = false, persona, aMano, onAMano, nombreLibre, onN
             <div className="mst-vacio" style={{ padding: 12 }}>Nadie coincide en RRHH.</div>
           ) : null}
           {exigeTarjeta ? (
-            <div style={{ fontSize: 12, color: "var(--dim)" }}>Después autoriza alguien de Técnica con su PIN. Si no está en RRHH, primero hay que darle una tarjeta en Tarjetas NFC.</div>
+            <div style={{ fontSize: 12, color: "var(--dim)" }}>Después autoriza alguien de Técnica con su PIN o un código suyo. Si no está en RRHH, primero hay que darle una tarjeta en Tarjetas NFC.</div>
           ) : (
             <button type="button" className="ui-btn" style={{ justifySelf: "start", borderStyle: "dashed" }} onClick={() => { setBuscando(false); onAMano(true, texto); }}>
               <UserRound size={15} /> No está en RRHH: escribir nombre y apellido

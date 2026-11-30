@@ -220,7 +220,7 @@ export default function FirmaRetiroPanol({
     ? "Lector NFC conectado · apoyá la tarjeta"
     : bridge.status === "connecting"
       ? "Conectando el lector NFC…"
-      : exigeTarjeta ? "Lector NFC desconectado · reintentá o pedí el PIN de Técnica" : "Lector NFC desconectado · usá el UID a mano o elegí de la lista";
+      : exigeTarjeta ? "Lector NFC desconectado · reintentá o pedí el PIN o un código de Técnica" : "Lector NFC desconectado · usá el UID a mano o elegí de la lista";
 
   return (
     <div style={{
@@ -333,7 +333,7 @@ export default function FirmaRetiroPanol({
 
           {/* alternativa manual */}
           <div style={{ display: "grid", gap: 6 }}>
-            <span style={{ fontSize: 11.5, color: C.dim }}>{exigeTarjeta ? "¿Se olvidó la tarjeta? Elegí a la persona y autoriza alguien de Técnica con su PIN:" : "o elegí a la persona de la lista (queda registrado como retiro manual):"}</span>
+            <span style={{ fontSize: 11.5, color: C.dim }}>{exigeTarjeta ? "¿Se olvidó la tarjeta? Elegí a la persona y autoriza alguien de Técnica con su PIN o un código suyo:" : "o elegí a la persona de la lista (queda registrado como retiro manual):"}</span>
             <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
               <div style={{ position: "relative", flex: "1 1 150px", minWidth: 130 }}>
                 <Search size={13} color={C.dim} style={{ position: "absolute", left: 9, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" }} />
