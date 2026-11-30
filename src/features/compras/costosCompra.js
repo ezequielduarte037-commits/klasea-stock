@@ -4,6 +4,36 @@ export const importeCompraValido = (value) => value !== "" && value != null && N
 
 export const centavosCompra = (value) => Math.round(Number(value) * (1 + Number.EPSILON) * 100);
 
+/**
+ * Lee un importe escrito a mano como se escribe acá: "450.000,50", "450000,5",
+ * "1.500" (mil quinientos) o "604338.8". Con un campo numérico del navegador,
+ * "450.000,50" quedaba en 450 pesos y la coma a veces vaciaba el campo, y así
+ * no dejaba confirmar la compra. Devuelve "" si no es un número.
+ */
+export function leerImporte(texto) {
+  const limpio = String(texto ?? "").replace(/[\s$]/g, "");
+  if (!limpio) return "";
+  let normal;
+  if (limpio.includes(",")) {
+    if (limpio.indexOf(",") !== limpio.lastIndexOf(",")) return "";
+    normal = limpio.replace(/\./g, "").replace(",", ".");
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(limpio)) {
+    normal = limpio.replace(/\./g, ""); // sólo puntos de miles
+  } else {
+    normal = limpio;
+  }
+  if (!/^\d+(\.\d+)?$/.test(normal)) return "";
+  return Number(normal);
+}
+
+/** Importe para mostrar en un campo editable: "604.338,80". Sin Intl a propósito. */
+export function mostrarImporte(valor) {
+  if (valor === "" || valor == null || !Number.isFinite(Number(valor))) return "";
+  const [entero, decimales] = (Math.round(Number(valor) * 100) / 100).toFixed(2).split(".");
+  const miles = entero.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return decimales === "00" ? miles : `${miles},${decimales}`;
+}
+
 export function importeGuardadoCompra(request, item, cantidadItems) {
   if (importeCompraValido(item.actual_amount)) return item.actual_amount;
   if (cantidadItems === 1 && !request.itemized_costs && importeCompraValido(request.actual_amount)) return request.actual_amount;

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Receipt } from "lucide-react";
 import { Aviso, Modal } from "./ui";
 import { fmtPesos } from "./modulo";
-import { centavosCompra, importeCompraValido, importeDeReferencia, importeGuardadoCompra } from "./costosCompra";
+import { centavosCompra, importeCompraValido, importeDeReferencia, importeGuardadoCompra, leerImporte, mostrarImporte } from "./costosCompra";
 import { fetchReferenciasCompra } from "./purchaseRequestsApi";
 
 export default function CostosCompraModal({ request, items, soloPrecios, saving, error, onClose, onSave }) {
@@ -30,10 +30,11 @@ export default function CostosCompraModal({ request, items, soloPrecios, saving,
     const referencia = consulta?.referencias?.[item.id];
     const sugerido = guardado === "" ? importeDeReferencia(referencia, consulta?.cotizacion) : guardado;
     const editado = editados[item.id];
-    return { item, guardado, referencia, sugerido, valor: editado ?? sugerido, importe: editado || sugerido };
+    // Lo escrito se muestra tal cual; lo que cuenta es el número que se lee de ahí.
+    return { item, guardado, referencia, sugerido, valor: editado ?? mostrarImporte(sugerido), importe: editado === undefined ? sugerido : leerImporte(editado) };
   });
   const totalGuardado = importeCompraValido(request.actual_amount) ? request.actual_amount : "";
-  const importeSinItems = totalEditado || totalGuardado;
+  const importeSinItems = totalEditado === null ? totalGuardado : leerImporte(totalEditado);
   const completo = filas.length ? filas.every(({ importe }) => importeCompraValido(importe)) : importeCompraValido(importeSinItems);
   const total = filas.length
     ? filas.reduce((sum, { importe }) => sum + (importeCompraValido(importe) ? centavosCompra(importe) : 0), 0) / 100
@@ -76,7 +77,7 @@ export default function CostosCompraModal({ request, items, soloPrecios, saving,
               <strong style={{ fontSize: 13, overflowWrap: "anywhere" }}>{item.description}</strong>
               <span>{item.quantity || "Sin cantidad indicada"} {item.unit || ""} · Importe del ítem ${sugerido === "" ? " *" : ""}</span>
               <input
-                className="ui-input num" type="number" inputMode="decimal" min="0.01" step="0.01" required={sugerido === ""}
+                className="ui-input num" type="text" inputMode="decimal" autoComplete="off" required={sugerido === ""}
                 aria-label={`Importe de ${item.description}`} autoFocus={index === 0} disabled={saving}
                 value={valor} placeholder={sugerido === "" ? "0,00" : fmtPesos(sugerido)}
                 onChange={(event) => setEditados((prev) => ({ ...prev, [item.id]: event.target.value }))}
@@ -98,8 +99,8 @@ export default function CostosCompraModal({ request, items, soloPrecios, saving,
         </> : (
           <label className="cmp-campo" style={{ gridColumn: "auto" }}>
             <span>Importe real total ${totalGuardado === "" ? " *" : ""}</span>
-            <input className="ui-input num" type="number" inputMode="decimal" min="0.01" step="0.01" required={totalGuardado === ""} autoFocus
-              disabled={saving} value={totalEditado ?? totalGuardado} placeholder={totalGuardado === "" ? "0,00" : fmtPesos(totalGuardado)}
+            <input className="ui-input num" type="text" inputMode="decimal" autoComplete="off" required={totalGuardado === ""} autoFocus
+              disabled={saving} value={totalEditado ?? mostrarImporte(totalGuardado)} placeholder={totalGuardado === "" ? "0,00" : fmtPesos(totalGuardado)}
               onChange={(event) => setTotalEditado(event.target.value)} />
             <small className="cmp-ayuda">Este pedido no tiene ítems cargados. El importe corresponde al pedido completo.</small>
           </label>

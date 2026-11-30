@@ -31,3 +31,19 @@ test("madera usa el catálogo «maderas»", () => {
   const refs = referenciasCompra([{ id: 3, material_id: "m-3", catalog_source: "madera", quantity: "2", unit: "placa" }], [], [], secundarios);
   assert.equal(refs[3].origen, "Precio de Maderas");
 });
+
+test("los importes se leen como se escriben acá", async () => {
+  const { leerImporte, mostrarImporte } = await import("./costosCompra.js");
+  assert.equal(leerImporte("450.000,50"), 450000.5);
+  assert.equal(leerImporte("450000,5"), 450000.5);
+  assert.equal(leerImporte("1.500"), 1500);
+  assert.equal(leerImporte("1.234.567"), 1234567);
+  assert.equal(leerImporte("604338.8"), 604338.8);
+  assert.equal(leerImporte("$ 12.000"), 12000);
+  assert.equal(leerImporte(""), "");
+  assert.equal(leerImporte("12,5,3"), "");
+  assert.equal(leerImporte("abc"), "");
+  assert.equal(mostrarImporte(604338.8), "604.338,80");
+  assert.equal(mostrarImporte(1933750), "1.933.750");
+  assert.equal(leerImporte(mostrarImporte(4447936.35)), 4447936.35);
+});
