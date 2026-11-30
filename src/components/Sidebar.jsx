@@ -12,6 +12,32 @@ import ChangePasswordModal from "@/features/cuenta/ChangePasswordModal";
 import VincularWhatsAppModal from "@/features/cuenta/VincularWhatsAppModal";
 import { supabase } from "@/supabaseClient";
 
+// ─── COLOR POR SECCIÓN ───────────────────────────────────────────────────────
+// Cada bloque del menú tiene su color y hay gente que se ubica por él: el
+// 28/11 se probó el menú monocromo y se volvió a esto el 30/11. El color va en
+// el ícono, el rótulo del grupo y la marca de la pantalla abierta; los nombres
+// quedan en gris. Las mezclas parten de tokens del tema para mantener el
+// contraste en oscuro, claro y alto contraste.
+const SC = {
+  operacion:          "var(--teal)",
+  consulta:           "var(--indigo)",
+  apoyo:              "color-mix(in srgb, var(--green) 72%, var(--orange))",
+  inventario:         "var(--cyan)",
+  produccion:         "var(--blue)",
+  mecanica:           "color-mix(in srgb, var(--blue) 65%, var(--teal))",
+  compras:            "var(--orange)",
+  panol:              "var(--teal)",
+  catalogo:           "var(--violet)",
+  precios:            "var(--green)",
+  logistica:          "color-mix(in srgb, var(--cyan) 58%, var(--orange))",
+  gestion_laminacion: "color-mix(in srgb, var(--green) 68%, var(--cyan))",
+  postventa:          "color-mix(in srgb, var(--cyan) 65%, var(--blue))",
+  rrhh:               "color-mix(in srgb, var(--violet) 58%, var(--red))",
+  sistema:            "var(--red)",
+  instrucciones:      "color-mix(in srgb, var(--indigo) 66%, var(--blue))",
+  ayuda:              "color-mix(in srgb, var(--orange) 56%, var(--violet))",
+};
+
 /** Riel de íconos y panel abierto (px). */
 const ANCHO_ABIERTO = 272;
 const ANCHO_COMPACTO = 68;
@@ -49,11 +75,9 @@ const CSS = `
     body { overscroll-behavior: none; }
   }
 
-  /* Aire Azimut, como Listas de compras: monocromo, rótulos finos y espaciados,
-     radio 3 y un solo acento, la línea con el degradé de la marca en la
-     pantalla abierta. Antes cada sección tenía su color y cada ícono su
-     pastilla con halo: once colores compitiendo con el contenido. El color
-     queda para lo que pide atención (los contadores). */
+  /* Aire Azimut, como Listas de compras: rótulos finos y espaciados, radio 3,
+     sin pastillas ni halos. Cada sección conserva su color (ver SC) en el
+     ícono, el rótulo y la marca de la pantalla abierta. */
   .sb-aside { font-family: 'Outfit', system-ui, sans-serif; }
   /* Lo que sólo se ve con el panel abierto: se desvanece y además sale del
      orden de tabulación mientras está cerrado. */
@@ -96,8 +120,8 @@ const CSS = `
 
   /* Rótulo de grupo: como az-rotulo. En el riel, un pelo corto en su lugar. */
   .sb-grupo { position: relative; height: 28px; margin-top: 14px; display: flex; align-items: center; padding-left: 24px; overflow: hidden; }
-  .sb-grupo-raya { position: absolute; left: 27px; top: 50%; width: 14px; height: 1px; background: var(--border-2); }
-  .sb-grupo-texto { font-size: 10px; font-weight: 500; letter-spacing: .22em; text-transform: uppercase; color: var(--subtle); }
+  .sb-grupo-raya { position: absolute; left: 27px; top: 50%; width: 14px; height: 2px; margin-top: -1px; border-radius: 2px; background: color-mix(in srgb, var(--sb-col) 70%, transparent); }
+  .sb-grupo-texto { font-size: 10px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: var(--sb-col); }
 
   .sb-item {
     position: relative; overflow: hidden;
@@ -108,13 +132,12 @@ const CSS = `
     text-decoration: none !important;
     transition: color .16s, background-color .16s;
   }
-  .sb-item:hover { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
-  .sb-item.sb-activo { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); font-weight: 500; }
+  .sb-item:hover { background: color-mix(in srgb, var(--sb-col) 8%, transparent); color: var(--text); }
+  .sb-item.sb-activo { background: color-mix(in srgb, var(--sb-col) 13%, transparent); color: var(--text); font-weight: 500; }
   .sb-item:active { transform: scale(.99); }
-  .sb-icon { width: 20px; height: 20px; flex-shrink: 0; display: grid; place-items: center; color: var(--dim); transition: color .16s; }
-  .sb-item:hover .sb-icon, .sb-item.sb-activo .sb-icon { color: var(--text); }
+  .sb-icon { width: 20px; height: 20px; flex-shrink: 0; display: grid; place-items: center; color: var(--sb-col); }
   .sb-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .sb-marca-activa { position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; border-radius: 0 2px 2px 0; background: linear-gradient(180deg, var(--blue), var(--cyan)); }
+  .sb-marca-activa { position: absolute; left: 0; top: 8px; bottom: 8px; width: 2px; border-radius: 0 2px 2px 0; background: var(--sb-col); }
   .sb-contador, .sb-contador-mini {
     display: inline-flex; align-items: center; justify-content: center;
     border-radius: 999px; background: var(--cyan-soft); color: var(--cyan);
@@ -239,9 +262,9 @@ export default function Sidebar({ profile, signOut, abiertoMovil = false, onCerr
     : /pampa/i.test(String(profile?.sede ?? "")) ? "Pampa"
     : "";
   const veGalpon = (galpon) => profile?.is_admin || !sedePropia || sedePropia === galpon;
-  const itemsLaminacion = (base) => <>
-    {veGalpon("Pampa") && item("/laminacion", sedePropia ? "Laminación" : "Laminación · Pampa", true, base, "Stock, ingresos, egresos y pedidos del galpón de Pampa.")}
-    {veGalpon("Chubut") && item("/laminacion-chubut", sedePropia ? "Laminación" : "Laminación · Chubut", true, base + 5, "Stock, ingresos, egresos y pedidos del galpón de Chubut.")}
+  const itemsLaminacion = (color, base) => <>
+    {veGalpon("Pampa") && item("/laminacion", sedePropia ? "Laminación" : "Laminación · Pampa", color, true, base, "Stock, ingresos, egresos y pedidos del galpón de Pampa.")}
+    {veGalpon("Chubut") && item("/laminacion-chubut", sedePropia ? "Laminación" : "Laminación · Chubut", color, true, base + 5, "Stock, ingresos, egresos y pedidos del galpón de Chubut.")}
   </>;
   const esDemo   = profile?.is_demo === true;
   const broadAccess = hasAdminAccess(profile);
@@ -373,7 +396,7 @@ export default function Sidebar({ profile, signOut, abiertoMovil = false, onCerr
   // La misma estructura en el riel y abierto: el ícono queda en la columna
   // centrada de 68 px y el nombre aparece al abrir. En el riel el nombre va
   // en el aria-label y en el title; abierto, el title muestra la ayuda.
-  const item = (href, label, exact = true, delay = 0, info = "", badge = null) => {
+  const item = (href, label, c, exact = true, delay = 0, info = "", badge = null) => {
     const [hrefPath, hrefQuery = ""] = href.split("?");
     const expectedParams = new URLSearchParams(hrefQuery);
     const currentParams = new URLSearchParams(search);
@@ -390,6 +413,7 @@ export default function Sidebar({ profile, signOut, abiertoMovil = false, onCerr
         aria-current={on ? "page" : undefined}
         onClick={() => { if (isMobile) cerrarMenu(); }}
         style={{
+          "--sb-col": c ?? C.muted,
           animation: `sb-in .28s cubic-bezier(.22,1,.36,1) ${Math.min(delay, 260)}ms both`,
         }}
       >
@@ -404,8 +428,8 @@ export default function Sidebar({ profile, signOut, abiertoMovil = false, onCerr
 
   // ── GRUPO ─────────────────────────────────────────────────────────────────
   // Alto fijo en los dos estados para que la lista no salte al abrir.
-  const group = (label, delay = 0) => (
-    <div key={`g${label}`} className="sb-grupo" style={{ animation: `sb-in .28s cubic-bezier(.22,1,.36,1) ${Math.min(delay, 260)}ms both` }}>
+  const group = (label, c, delay = 0) => (
+    <div key={`g${label}`} className="sb-grupo" style={{ "--sb-col": c || C.dim, animation: `sb-in .28s cubic-bezier(.22,1,.36,1) ${Math.min(delay, 260)}ms both` }}>
       <span className="sb-grupo-raya sb-solo-cerrado" aria-hidden="true" />
       <span className="sb-grupo-texto sb-texto">{label}</span>
     </div>
@@ -527,150 +551,150 @@ export default function Sidebar({ profile, signOut, abiertoMovil = false, onCerr
       {/* NAV ───────────────────────────────────────────────────────────── */}
       <nav className="sb-nav" style={{ flex: 1, minHeight: 0, overflowY: "auto", paddingBottom: 8, paddingTop: 4 }}>
         {esPanol && <>
-          {group("Operación diaria", 55)}
-          {item("/inicio-panol", "Panel de pañol", true, 65, "Resumen de pendientes, equipos y próximas recepciones.")}
-          {item("/ingresos-panol", "Ingresar materiales", true, 75, "El mostrador de entrada: lo de los pedidos en camino y lo que llega sin pedido, con el lector.")}
-          {item("/egresos-panol", "Egresar materiales", true, 80, "Preparar y registrar entregas de materiales a personas u obras.")}
-          {item("/recepcion-panol?tab=recepcion", "Pedidos", true, 85, "Todos los pedidos a pañol, su historial y novedades, y el ingreso completo.")}
-          {item("/remitos-panol", "Remitos", true, 95, "Escanear y guardar los papeles por barco, proveedor o carpeta, y buscarlos. No mueve stock.")}
-          {item("/consumibles?tab=solicitudes", "Solicitudes", true, 100, "El papel de pedido cargado en el sistema: armar los ítems, imprimir la hoja completa y firmar el retiro con NFC.")}
+          {group("Operación diaria", SC.operacion, 55)}
+          {item("/inicio-panol", "Panel de pañol", SC.operacion, true, 65, "Resumen de pendientes, equipos y próximas recepciones.")}
+          {item("/ingresos-panol", "Ingresar materiales", SC.operacion, true, 75, "El mostrador de entrada: lo de los pedidos en camino y lo que llega sin pedido, con el lector.")}
+          {item("/egresos-panol", "Egresar materiales", SC.operacion, true, 80, "Preparar y registrar entregas de materiales a personas u obras.")}
+          {item("/recepcion-panol?tab=recepcion", "Pedidos", SC.operacion, true, 85, "Todos los pedidos a pañol, su historial y novedades, y el ingreso completo.")}
+          {item("/remitos-panol", "Remitos", SC.operacion, true, 95, "Escanear y guardar los papeles por barco, proveedor o carpeta, y buscarlos. No mueve stock.")}
+          {item("/consumibles?tab=solicitudes", "Solicitudes", SC.operacion, true, 100, "El papel de pedido cargado en el sistema: armar los ítems, imprimir la hoja completa y firmar el retiro con NFC.")}
           {/* Consumibles reúne lo que antes eran dos renglones (Consumibles y Caja de
               consumibles): mostrador, conteo, ingresos y stock en un solo lugar. */}
-          {item("/consumibles", "Consumibles", true, 105, "El mostrador del pañol: nada sale sin registro. También conteo, ingresos y stock.")}
+          {item("/consumibles", "Consumibles", SC.operacion, true, 105, "El mostrador del pañol: nada sale sin registro. También conteo, ingresos y stock.")}
 
           {divider("panol-consulta")}
-          {group("Consultar", 120)}
-          {item("/materiales", "Listas de los barcos", true, 125, "Lo que lleva cada barco y en qué está: pendiente, en compras, en pañol o entregado. Sólo consulta, sin precios.")}
-          {item("/stock-panol?tab=maestro", "Stock maestro", true, 130, "Existencias reales, ubicaciones y detalle por producto.")}
-          {item("/catalogo-maestro", "Catálogo maestro", true, 135, "Buscar fichas de producto y consultar su vínculo con el stock, sin editar cantidades.")}
-          {item("/stock-panol?tab=mapa", "Mapa del pañol", true, 140, "Plano de estanterías y productos ubicados.")}
-          {item("/stock-panol?tab=movimientos", "Movimientos", true, 150, "Kardex general de ingresos, asignaciones y egresos.")}
-          {item("/motores-y-grupos", "Motores y grupos", true, 155, "Motores y grupos electrógenos por barco, en el galpón y entregados, con su número de serie.")}
-          {item("/compras", "Pedidos a compras", true, 160, "Pedidos propios y actualizaciones enviadas por Compras.")}
+          {group("Consultar", SC.consulta, 120)}
+          {item("/materiales", "Listas de los barcos", SC.consulta, true, 125, "Lo que lleva cada barco y en qué está: pendiente, en compras, en pañol o entregado. Sólo consulta, sin precios.")}
+          {item("/stock-panol?tab=maestro", "Stock maestro", SC.consulta, true, 130, "Existencias reales, ubicaciones y detalle por producto.")}
+          {item("/catalogo-maestro", "Catálogo maestro", SC.consulta, true, 135, "Buscar fichas de producto y consultar su vínculo con el stock, sin editar cantidades.")}
+          {item("/stock-panol?tab=mapa", "Mapa del pañol", SC.consulta, true, 140, "Plano de estanterías y productos ubicados.")}
+          {item("/stock-panol?tab=movimientos", "Movimientos", SC.consulta, true, 150, "Kardex general de ingresos, asignaciones y egresos.")}
+          {item("/motores-y-grupos", "Motores y grupos", SC.consulta, true, 155, "Motores y grupos electrógenos por barco, en el galpón y entregados, con su número de serie.")}
+          {item("/compras", "Pedidos a compras", SC.consulta, true, 160, "Pedidos propios y actualizaciones enviadas por Compras.")}
 
           {divider("panol-apoyo")}
-          {group("Áreas de apoyo", 175)}
-          {item("/madera", "Maderas", true, 185, "Stock y pedidos específicos de maderas.")}
-          {itemsLaminacion(195)}
-          {item("/scan-pedido", "Pedir reposición", true, 205, "Crear rápidamente un pedido interno a Compras.")}
+          {group("Áreas de apoyo", SC.apoyo, 175)}
+          {item("/madera", "Maderas", SC.apoyo, true, 185, "Stock y pedidos específicos de maderas.")}
+          {itemsLaminacion(SC.apoyo, 195)}
+          {item("/scan-pedido", "Pedir reposición", SC.apoyo, true, 205, "Crear rápidamente un pedido interno a Compras.")}
         </>}
 
         {esGestion && <>
-          {group("Inventario", 60)}
-          {item("/madera", "Maderas", true, 70, "Stock, ingresos, egresos, movimientos y pedidos de maderas.")}
-          {itemsLaminacion(80)}
-          {item("/scan", "Escáner", true, 90, "Egreso de madera por escáner.")}
+          {group("Inventario", SC.inventario, 60)}
+          {item("/madera", "Maderas", SC.inventario, true, 70, "Stock, ingresos, egresos, movimientos y pedidos de maderas.")}
+          {itemsLaminacion(SC.inventario, 80)}
+          {item("/scan", "Escáner", SC.inventario, true, 90, "Egreso de madera por escáner.")}
         </>}
 
         {esGestion && <>
           {divider("prod")}
-          {group("Producción", 120)}
-          {item("/obras", "Obras", true, 140, "Gestión de tareas y seguimiento de avance de cascos en producción.")}
-          {item("/compras-etapa", "Compras por etapa", true, 145, "Las tandas de compra de cada obra con sus materiales, y los pedidos que salen de ahí.")}
-          {item("/memorias", "Memorias", true, 150, "Memorias descriptivas de barcos activos en formato planilla para reunión.")}
-          {item("/revisiones", "Revisiones técnicas", true, 155, "Etapa de carga: los dueños de cada línea depuran la matriz y las etapas, y la liberan para Compras.")}
-          {item("/marmoleria", "Marmolería", true, 160, "Stock de materiales y cortes (ej. Dekton) para cubiertas y baños.")}
-          {item("/muebles", "Muebles", true, 180, "Producción, despiece y ensamblaje de mobiliario.")}
-          {item("/torneria", "Tornería", true, 190, "Materiales de Mecánica: salidas a Tornería o Plegadora y regresos parciales.")}
-          {item("/calendario", "Logística", true, 200, "Solicitudes, coordinación, agenda y costos de transportes del astillero.")}
+          {group("Producción", SC.produccion, 120)}
+          {item("/obras",       "Obras",       SC.produccion, true, 140, "Gestión de tareas y seguimiento de avance de cascos en producción.")}
+          {item("/compras-etapa", "Compras por etapa", SC.produccion, true, 145, "Las tandas de compra de cada obra con sus materiales, y los pedidos que salen de ahí.")}
+          {item("/memorias",    "Memorias",    SC.produccion, true, 150, "Memorias descriptivas de barcos activos en formato planilla para reunión.")}
+          {item("/revisiones",  "Revisiones técnicas", SC.produccion, true, 155, "Etapa de carga: los dueños de cada línea depuran la matriz y las etapas, y la liberan para Compras.")}
+          {item("/marmoleria",  "Marmolería",  SC.produccion, true, 160, "Stock de materiales y cortes (ej. Dekton) para cubiertas y baños.")}
+          {item("/muebles",     "Muebles",     SC.produccion, true, 180, "Producción, despiece y ensamblaje de mobiliario.")}
+          {item("/torneria",    "Tornería",    SC.produccion, true, 190, "Materiales de Mecánica: salidas a Tornería o Plegadora y regresos parciales.")}
+          {item("/calendario", "Logística", SC.produccion, true, 200, "Solicitudes, coordinación, agenda y costos de transportes del astillero.")}
         </>}
 
         {esMecanica && !esGestion && <>
-          {group("Mecánica", 120)}
-          {item("/torneria", "Tornería", true, 140, "Seguimiento desde el celular de materiales enviados a Tornería y Plegadora.")}
+          {group("Mecánica", SC.mecanica, 120)}
+          {item("/torneria", "Tornería", SC.mecanica, true, 140, "Seguimiento desde el celular de materiales enviados a Tornería y Plegadora.")}
         </>}
 
         {puedePedirCompras && !esPanol && <>
           {divider("compras")}
-          {group(comprasGroup, 205)}
-          {item("/compras", comprasLabel, true, 215, "Solicitudes internas a compras con seguimiento y usuarios en copia.", esCompras || realAdmin ? comprasBadge : null)}
+          {group(comprasGroup, SC.compras, 205)}
+          {item("/compras", comprasLabel, SC.compras, true, 215, "Solicitudes internas a compras con seguimiento y usuarios en copia.", esCompras || realAdmin ? comprasBadge : null)}
           {/* Atajos de Compras: una cuenta Compras con admin ya los tiene en Producción y Pañol. */}
-          {esCompras && !esGestion && item("/consumibles?tab=solicitudes", "Solicitudes de pañol", true, 216, "Pedidos de pañol completos, editables y vinculados a los faltantes de compras.")}
+          {esCompras && !esGestion && item("/consumibles?tab=solicitudes", "Solicitudes de pañol", SC.compras, true, 216, "Pedidos de pañol completos, editables y vinculados a los faltantes de compras.")}
           {/* El rol compras ve acá los pedidos generados por etapa de producción (gestión ya lo ve en Producción). */}
-          {esCompras && !esGestion && item("/compras-etapa", "Compras por etapa", true, 217, "Las tandas de compra de cada obra con sus materiales, y los pedidos que salen de ahí.")}
-          {esCompras && !esGestion && item("/muebles", "Muebles y herrajes", true, 218, "Seguimiento de Oberti y Morph, OT de enchapado y kits de herrajes.")}
-          {esCompras && !esGestion && item("/calendario", "Logística", true, 219, "Aprobar solicitudes, coordinar proveedores y registrar costos de transportes.")}
-          {(esCompras || realAdmin) && item("/semaforo", "Semáforo", true, 220, "Semáforo de producción: estado visual de avance por obra.")}
+          {esCompras && !esGestion && item("/compras-etapa", "Compras por etapa", SC.compras, true, 217, "Las tandas de compra de cada obra con sus materiales, y los pedidos que salen de ahí.")}
+          {esCompras && !esGestion && item("/muebles", "Muebles y herrajes", SC.compras, true, 218, "Seguimiento de Oberti y Morph, OT de enchapado y kits de herrajes.")}
+          {esCompras && !esGestion && item("/calendario", "Logística", SC.compras, true, 219, "Aprobar solicitudes, coordinar proveedores y registrar costos de transportes.")}
+          {(esCompras || realAdmin) && item("/semaforo", "Semáforo", SC.compras, true, 220, "Semáforo de producción: estado visual de avance por obra.")}
         </>}
 
-        {esCompras && !esGestion && item("/torneria", "Tornería y mecanizados", true, 219, "Seguimiento de materiales de Mecánica solicitados por Tornería.")}
+        {esCompras && !esGestion && item("/torneria", "Tornería y mecanizados", SC.compras, true, 219, "Seguimiento de materiales de Mecánica solicitados por Tornería.")}
 
         {esGestion && <>
           {divider("panol-rec")}
-          {group("Pañol", 216)}
-          {item("/recepcion-panol", "Recepción y egresos", true, 217, "Pedidos a pañol: recepción, faltantes, egresos y seguimiento por sede.")}
-          {item("/consumibles?tab=solicitudes", "Solicitudes", true, 218, "Los papeles de pedido a pañol digitalizados, con estado por ítem y comprobante de retiro.")}
-          {item("/consumibles", "Consumibles", true, 218, "Stock, reposición, precios de Rebollar y consumo por obra y por persona.")}
-          {item("/pedido-panol", "Solicitud a pañol", true, 219, "Los consumibles que tu cuadrilla necesita: cargada hasta las 15, se retira al día siguiente a las 7.")}
-          {item("/stock-panol", "Stock", true, 219, "Stock real del pañol por obra, proveedor, rubro y categoría.")}
-          {item("/motores-y-grupos", "Motores y grupos", true, 220, "Motores y grupos electrógenos por barco: disponibles, pendientes de recepción y números de serie.")}
+          {group("Pañol", SC.panol, 216)}
+          {item("/recepcion-panol", "Recepción y egresos", SC.panol, true, 217, "Pedidos a pañol: recepción, faltantes, egresos y seguimiento por sede.")}
+          {item("/consumibles?tab=solicitudes", "Solicitudes", SC.panol, true, 218, "Los papeles de pedido a pañol digitalizados, con estado por ítem y comprobante de retiro.")}
+          {item("/consumibles", "Consumibles", SC.panol, true, 218, "Stock, reposición, precios de Rebollar y consumo por obra y por persona.")}
+          {item("/pedido-panol", "Solicitud a pañol", SC.panol, true, 219, "Los consumibles que tu cuadrilla necesita: cargada hasta las 15, se retira al día siguiente a las 7.")}
+          {item("/stock-panol", "Stock", SC.panol, true, 219, "Stock real del pañol por obra, proveedor, rubro y categoría.")}
+          {item("/motores-y-grupos", "Motores y grupos", SC.panol, true, 220, "Motores y grupos electrógenos por barco: disponibles, pendientes de recepción y números de serie.")}
         </>}
 
         {puedeVerCatalogo && !esPanol && <>
           {divider("panol-cat")}
-          {group("Catálogo", 218)}
-          {item("/catalogo-maestro", "Catálogo maestro", true, 224, "Identidad única de productos, alias, códigos y vínculo de solo lectura con Pañol.")}
-          {puedeVerMateriales && item("/materiales", "Listas de compras", true, 228, "Matrices y listas de materiales por sector, línea y obra.")}
+          {group("Catálogo", SC.catalogo, 218)}
+          {item("/catalogo-maestro", "Catálogo maestro", SC.catalogo, true, 224, "Identidad única de productos, alias, códigos y vínculo de solo lectura con Pañol.")}
+          {puedeVerMateriales && item("/materiales", "Listas de compras", SC.catalogo, true, 228, "Matrices y listas de materiales por sector, línea y obra.")}
         </>}
 
         {puedeVerPrecios && <>
           {divider("precios")}
-          {group("Precios", 230)}
-          {item("/costo-barco", "Costo del barco", true, 231, "Cuánto sale el material de cada modelo, con qué cobertura de precios y qué falta cotizar.")}
-          {item("/precios", "Carga de precios", true, 232, "Remitos y facturas leídos con IA, lista de precios editable e historial de cambios.")}
+          {group("Precios", SC.precios, 230)}
+          {item("/costo-barco", "Costo del barco", SC.precios, true, 231, "Cuánto sale el material de cada modelo, con qué cobertura de precios y qué falta cotizar.")}
+          {item("/precios", "Carga de precios", SC.precios, true, 232, "Remitos y facturas leídos con IA, lista de precios editable e historial de cambios.")}
         </>}
 
         {esAdministracion && puedeVerLogistica && <>
           {divider("logistica-admin")}
-          {group("Logística", 235)}
-          {item("/calendario", "Solicitar movimientos", true, 237, "Solicitudes de fletes, camiones, hidrogrúas y grúas.")}
+          {group("Logística", SC.logistica, 235)}
+          {item("/calendario", "Solicitar movimientos", SC.logistica, true, 237, "Solicitudes de fletes, camiones, hidrogrúas y grúas.")}
         </>}
 
         {esGestion && <>
           {divider("lam-prod")}
-          {group("Producción · Laminación", 200)}
-          {item("/obras-laminacion", "Por obra", false, 220, "Detalle de materiales de laminación imputados por casco.")}
-          {puedeEditarPlantillas && item("/laminacion/plantillas", "Plantillas", true, 225, "Recetas base por línea de producción de laminación.")}
+          {group("Producción · Laminación", SC.gestion_laminacion, 200)}
+          {item("/obras-laminacion", "Por obra", SC.gestion_laminacion, false, 220, "Detalle de materiales de laminación imputados por casco.")}
+          {puedeEditarPlantillas && item("/laminacion/plantillas", "Plantillas", SC.gestion_laminacion, true, 225, "Recetas base por línea de producción de laminación.")}
         </>}
 
         {esGestion && <>
           {divider("pv")}
-          {group("Post Venta", 370)}
-          {item("/postventa", "Barcos Entregados", true, 390, "Seguimiento de garantías y servicios realizados a clientes.")}
+          {group("Post Venta", SC.postventa, 370)}
+          {item("/postventa", "Barcos Entregados", SC.postventa, true, 390, "Seguimiento de garantías y servicios realizados a clientes.")}
         </>}
 
         {esRrhh && <>
           {divider("rrhh")}
-          {group("RRHH", 395)}
-          {item("/rrhh", "Presentismo", true, 400, "Asistencia, horas extras e informes del fichero Hikvision.")}
+          {group("RRHH", SC.rrhh, 395)}
+          {item("/rrhh", "Presentismo", SC.rrhh, true, 400, "Asistencia, horas extras e informes del fichero Hikvision.")}
         </>}
 
         {esAdmin && <>
           {divider("sys")}
-          {group("Sistema", 410)}
-          {item("/configuracion", "Configuración", true, 430, "Ajustes globales del sistema, altas y permisos de usuarios.")}
+          {group("Sistema", SC.sistema, 410)}
+          {item("/configuracion", "Configuración", SC.sistema, true, 430, "Ajustes globales del sistema, altas y permisos de usuarios.")}
         </>}
 
         {(esGestion || ["laminacion","muebles","mecanica","electricidad"].includes(role)) && <>
           {divider("ins")}
-          {group("Instrucciones", 450)}
-          {item("/procedimientos", "Procedimientos", true, 470, "Manuales, normativas y protocolos de trabajo del astillero.")}
+          {group("Instrucciones", SC.instrucciones, 450)}
+          {item("/procedimientos", "Procedimientos", SC.instrucciones, true, 470, "Manuales, normativas y protocolos de trabajo del astillero.")}
         </>}
 
         {/* El carril planificado de consumibles: cada encargado arma desde el
             celular lo que su cuadrilla retira mañana. Pañol y clientes no lo usan. */}
         {!esGestion && !esPanol && role !== "cliente" && <>
           {divider("pedido-panol")}
-          {group("Pañol", 440)}
-          {item("/pedido-panol", "Solicitud a pañol", true, 445, "Los consumibles que tu cuadrilla necesita: cargada hasta las 15, se retira al día siguiente a las 7.")}
+          {group("Pañol", SC.panol, 440)}
+          {item("/pedido-panol", "Solicitud a pañol", SC.panol, true, 445, "Los consumibles que tu cuadrilla necesita: cargada hasta las 15, se retira al día siguiente a las 7.")}
         </>}
 
         {/* Sin condición de rol: pedirle algo al sistema lo tiene que poder
             hacer cualquiera que entre. Va al final porque no es parte del
             trabajo diario, pero está siempre a la vista. */}
         {divider("tk")}
-          {group("Ayuda", 490)}
-          {item("/tickets", "Tickets", true, 500, "Pedir una mejora, avisar un problema y seguir en qué anda.")}
+          {group("Ayuda", SC.ayuda, 490)}
+          {item("/tickets", "Tickets", SC.ayuda, true, 500, "Pedir una mejora, avisar un problema y seguir en qué anda.")}
       </nav>
 
       {/* PIE ─────────────────────────────────────────────────────────────────
