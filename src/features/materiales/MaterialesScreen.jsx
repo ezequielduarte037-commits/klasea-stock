@@ -75,6 +75,7 @@ import BandejaTab from "./BandejaTab";
 import { ObraColumnFilter, ObraItemDrawer, ObraListaTable, ObraWorkspaceStyles } from "./obra/ObraListaWorkspace";
 import { compararEtiquetaGrupo, obraThemeScope, ordenarFilas, rubroDeFila } from "./obra/obraListaPresentation";
 import { aporteDeFilaLedger, cantidadesDeFila, estadoObraForRow } from "./obra/estadoDeFila";
+import { descontarLiberacionesDeStock } from "./obra/liberacionesDeStock";
 import { esFilaDeConsumible } from "./obra/consumiblesDeObra";
 import PanelConsumiblesDeObra from "./obra/PanelConsumiblesDeObra";
 import { separarRecepcionesDeMatriz } from "./obra/recepcionesDeMatriz";
@@ -8029,6 +8030,9 @@ function snapshotRowToView(row, materialById = new Map(), categorias = []) {
     // Se lo llevaron a OTRA obra desde el stock de esta (egreso de producto o
     // reasignación con egreso, que guardan la obra de origen en obra_id).
     saleHaciaOtraObra: Boolean(row.egreso_destino_obra_id && row.obra_id && row.egreso_destino_obra_id !== row.obra_id),
+    // Devuelto al stock libre: la salida de una asignación, sin obra de destino.
+    liberaStockDeObra: row.source === "transferencia_egreso" && !row.egreso_destino_obra_id,
+    stock_nota: row.stock_nota ?? null,
     created_at: row.created_at ?? null,
     updated_at: row.updated_at ?? null,
   };
@@ -8326,6 +8330,7 @@ function mergeMatrixAndSnapshotRows(liveRows = [], snapshotRows = []) {
     const key = keyOf(row, index);
     return key !== snapshotMergeKey(row, index) ? comoRenglonDelProducto(row) : row;
   });
+  snapshotRows = descontarLiberacionesDeStock(snapshotRows, { keyOf: snapshotMergeKey });
   snapshotRows = separarRecepcionesDeMatriz(liveRows, snapshotRows, {
     keyOf: snapshotMergeKey,
     esSoloMovimiento: isLedgerOnlySnapshot,
