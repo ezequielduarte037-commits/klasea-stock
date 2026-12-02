@@ -275,7 +275,7 @@ export function sumarSinPedido(cart = [], material, { cantidad = 1, obraId = nul
 function claveSinFicha({ label, codigo, unidad, obraId, propuesta_ficha: propuesta }) {
   const base = [normalizarTexto(label), codeKey(codigo), obraId || STOCK];
   const precio = propuesta?.precio_unitario;
-  const detalle = [unidad || "unidad", propuesta?.proveedor || "", precio ?? "", precio != null && precio !== "" ? propuesta.moneda || "ARS" : "", propuesta?.notas || ""];
+  const detalle = [unidad || "unidad", propuesta?.proveedor || "", precio ?? "", precio != null && precio !== "" ? propuesta.moneda || "ARS" : "", propuesta?.notas || "", propuesta?.foto_path || ""];
   return `n:${JSON.stringify([...base, ...detalle])}`;
 }
 

@@ -1,4 +1,6 @@
-export default function DatosComercialesFicha({ datos = {}, onChange }) {
+import FotoPropuesta from "./FotoPropuesta";
+
+export default function DatosComercialesFicha({ datos = {}, onChange, revision = false }) {
   const campo = { display: "grid", gap: 4, minWidth: 0 };
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 135px), 1fr))", gap: 8 }}>
@@ -16,6 +18,7 @@ export default function DatosComercialesFicha({ datos = {}, onChange }) {
       <label style={{ ...campo, gridColumn: "1 / -1" }}>Observaciones
         <textarea className="ui-input" value={datos.notas || ""} maxLength={2000} rows={2} placeholder="Marca, modelo u otros datos del producto" onChange={(e) => onChange({ notas: e.target.value })} />
       </label>
+      <FotoPropuesta path={datos.foto_path} onChange={(foto_path) => onChange({ foto_path })} revision={revision} />
     </div>
   );
 }

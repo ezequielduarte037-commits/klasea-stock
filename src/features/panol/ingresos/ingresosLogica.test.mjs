@@ -270,3 +270,11 @@ test("las cotizaciones de Pañol siguen pendientes y conservan proveedor, precio
   assert.deepEqual(items.map((it) => [it.cantidad, it.obra_id, it.propuesta_ficha]), [["2", "obra", a], ["1", null, b]]);
   assert.ok(items.every((it) => it.codigo === "001-A" && it.material_id === null && it.precio_unitario == null));
 });
+
+test("el carrito conserva cada foto al enviar dos productos con igual descripción", () => {
+  const fotos = ["propuestas/uno.jpg", "propuestas/dos.jpg"];
+  const cart = fotos.reduce((prev, foto_path) =>
+    sumarSinFicha(prev, { descripcion: "Sensor", propuesta_ficha: { foto_path } }), []);
+  const { crear } = planDeIngreso(cart, { sede: "Pampa", referencia: "R1" });
+  assert.deepEqual(crear.items.map((item) => item.propuesta_ficha.foto_path), fotos);
+});

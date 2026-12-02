@@ -153,13 +153,13 @@ function Resolver({ grupo: g, toast, confirmar, onListo, onIrAEstandarizacion })
   async function vincular(material) {
     const ok = await confirmar({
       title: `¿Vincular a «${material.descripcion}»?`,
-      message: `Los ${movimientos} de «${g.descripcion}» pasan a ese producto. Se conserva la cantidad registrada.`,
+      message: `Los ${movimientos} de «${g.descripcion}» pasan a ese producto. Se conserva la cantidad registrada.${nuevo.foto_path ? " La foto de la propuesta seleccionada se agregará a la galería." : ""}`,
       confirmLabel: "Vincular",
     });
     if (!ok) return;
     setOcupado(true);
     try {
-      await resolverProductoPropuesto(g.ids, { materialId: material.id });
+      await resolverProductoPropuesto(g.ids, { materialId: material.id, fotoPath: nuevo.foto_path });
       await onListo(`Vinculado a «${material.descripcion}».`);
     } catch (err) {
       toast?.error?.(err?.message || "No se pudo vincular.");
@@ -232,7 +232,7 @@ function Resolver({ grupo: g, toast, confirmar, onListo, onIrAEstandarizacion })
               <input className="ui-input" value={nuevo.unidad} onChange={(e) => setNuevo((n) => ({ ...n, unidad: e.target.value }))} maxLength={20} />
             </label>
           </div>
-          <DatosComercialesFicha datos={nuevo} onChange={(patch) => setNuevo((n) => ({ ...n, ...patch }))} />
+          <DatosComercialesFicha revision datos={nuevo} onChange={(patch) => setNuevo((n) => ({ ...n, ...patch }))} />
           <div className="pac-pie">
             <span className="pac-nota">Después podés completar el rubro y la línea en{" "}
               {onIrAEstandarizacion ? <button type="button" className="pac-link" onClick={onIrAEstandarizacion}>Estandarización</button> : "Estandarización"}.

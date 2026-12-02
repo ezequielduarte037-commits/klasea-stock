@@ -699,7 +699,7 @@ export function SinFicha({ inicial = {}, editando = false, consumible = null, on
     const precio = datos.precio_unitario;
     onEntrar({
       descripcion: descripcion.trim(), codigo: codigo.trim(), unidad: unidad.trim() || "unidad",
-      propuesta_ficha: { proveedor: datos.proveedor?.trim() || "", notas: datos.notas?.trim() || "",
+      propuesta_ficha: { foto_path: datos.foto_path || "", proveedor: datos.proveedor?.trim() || "", notas: datos.notas?.trim() || "",
         precio_unitario: precio == null || precio === "" ? null : Number(precio), moneda: datos.moneda || "ARS" },
     });
   }

@@ -1,3 +1,4 @@
+import { urlFotoPropuesta } from "./fotoPropuestaApi";
 import { supabase } from "@/supabaseClient";
 import { materialMatchScore } from "@/features/panol/materialMatch";
 import { rowDelta, rowMovementAt } from "@/features/panol/panolMovimientos";
@@ -1675,8 +1676,12 @@ export async function fetchFichasPanolPendientes() {
 }
 
 /** Resuelve todos los movimientos en la misma transacción que crea la ficha. */
-export async function resolverProductoPropuesto(ids, { materialId = null, ficha = null }) {
-  const { data, error } = await supabase.rpc("panol_resolver_producto_propuesto", {
+export async function resolverProductoPropuesto(ids, { materialId = null, ficha = null, fotoPath = ficha?.foto_path } = {}) {
+  const fotoUrl = urlFotoPropuesta(fotoPath);
+  if (fotoPath && !fotoUrl) throw new Error("La foto propuesta no se pudo identificar.");
+  const rpc = fotoUrl ? "panol_resolver_producto_con_foto" : "panol_resolver_producto_propuesto";
+  const { data, error } = await supabase.rpc(rpc, {
+    ...(fotoUrl ? { p_foto_path: fotoPath } : {}),
     p_ids: ids, p_material_id: materialId, p_ficha: ficha,
     p_categoria_id: ficha ? await ensurePanolCategoriaGenericaId() : null,
   });

@@ -74,8 +74,16 @@ test("la revisión conserva juntas las cotizaciones por ingreso y acepta pendien
   ];
   const [grupo] = productosACrear(rows, { ahora: AHORA });
   assert.deepEqual(grupo.propuestas, [
-    { proveedor: "Nuevo", precio_unitario: 0, moneda: "USD", notas: "Muestra", unidad: "unidad" },
-    { proveedor: "Anterior", precio_unitario: 800, moneda: "ARS", notas: "", unidad: "unidad" },
+    { proveedor: "Nuevo", precio_unitario: 0, moneda: "USD", notas: "Muestra", foto_path: "", unidad: "unidad" },
+    { proveedor: "Anterior", precio_unitario: 800, moneda: "ARS", notas: "", foto_path: "", unidad: "unidad" },
   ]);
   assert.equal(grupo.enStock, 2);
+});
+
+test("la revisión distingue fotos de ingresos con iguales datos comerciales", () => {
+  const base = { descripcion: "Sensor", codigo: "A-11" };
+  const fotos = ["propuestas/uno.jpg", "propuestas/dos.jpg"];
+  const [grupo] = productosACrear(fotos.map((foto_path, id) =>
+    fila({ ...base, id: String(id), propuesta_ficha: { foto_path } })), { ahora: AHORA });
+  assert.deepEqual(grupo.propuestas.map((p) => p.foto_path), fotos);
 });

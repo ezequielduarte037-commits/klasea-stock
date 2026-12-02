@@ -37,6 +37,7 @@ export function propuestasDelGrupo(filas) {
       precio_unitario: precio ?? "",
       moneda: propuesta.moneda || f.moneda || "ARS",
       notas: propuesta.notas || "",
+      foto_path: propuesta.foto_path || "",
       unidad: f.unidad || "unidad",
     };
     if (opcion.proveedor || opcion.precio_unitario !== "" || opcion.notas || f.propuesta_ficha) opciones.set(JSON.stringify(opcion), opcion);
