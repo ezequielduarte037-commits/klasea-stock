@@ -1,0 +1,10 @@
+{
+  "titulo": "Casco",
+  "modelo": "K48",
+  "codigo": "R3",
+  "partes": [
+    { "id": "casco", "nombre": "Casco", "capas": "^HULL CNC R1::HULL$", "color": "#f2f1ec" },
+    { "id": "fondo", "nombre": "Fondo", "capas": "^HULL CNC R1::HULL BOTTOM K53$", "color": "#5d6670" },
+    { "id": "balcon", "nombre": "Balcón (cerrado)", "capas": "^HULL CNC R1::HULL::BALCON V3::CLOSED$", "color": "#dcdcd6" }
+  ]
+}
