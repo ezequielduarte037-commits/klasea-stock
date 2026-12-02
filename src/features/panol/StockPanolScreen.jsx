@@ -1024,7 +1024,7 @@ export default function StockPanolScreen({ profile, signOut, embedded = false, m
   // ── Navegación ──
   const [tab, setTab] = useState(() => TABS.some((entry) => entry.key === normalizedRequestedTab) ? normalizedRequestedTab : "maestro");
   const [inventoryView, setInventoryView] = useState(() => requestedTab === "mapa" || requestedView === "mapa" ? "mapa" : "lista");
-  const [movimientosView, setMovimientosView] = useState(() => requestedTab === "devoluciones" ? "devoluciones" : requestedTab === "normalizacion" ? "normalizacion" : requestedTab === "productos-a-crear" ? "a_crear" : "todos");
+  const [movimientosView, setMovimientosView] = useState(() => requestedTab === "devoluciones" ? "devoluciones" : requestedTab === "normalizacion" ? "normalizacion" : requestedTab === "productos-a-crear" && isAdmin ? "a_crear" : "todos");
   const [maestroScope, setMaestroScope] = useState(() => requestedTab === "reconciliar" ? "reconciliar" : "existencia");
   const [selLinea, setSelLinea] = useState(null); // e.g. "37"
   const [selObraId, setSelObraId] = useState(null);
@@ -1063,7 +1063,7 @@ export default function StockPanolScreen({ profile, signOut, embedded = false, m
         fetchConsumibleIds().catch(() => new Set()),
       ]);
       setRows(stockRows);
-      if (canNormalize) {
+      if (isAdmin) {
         try {
           setFichasPendientes(await fetchFichasPanolPendientes());
           setErrorFichas("");
@@ -1091,7 +1091,7 @@ export default function StockPanolScreen({ profile, signOut, embedded = false, m
       setLoading(false);
       setObrasLoading(false);
     }
-  }, [canNormalize, sedeLocked, toast]);
+  }, [isAdmin, sedeLocked, toast]);
 
   useEffect(() => { cargar(); }, [cargar]);
 
@@ -1102,10 +1102,10 @@ export default function StockPanolScreen({ profile, signOut, embedded = false, m
     if (requestedTab === "reconciliar") setMaestroScope("reconciliar");
     if (requestedTab === "devoluciones") setMovimientosView("devoluciones");
     else if (requestedTab === "normalizacion" && canNormalize) setMovimientosView("normalizacion");
-    else if (requestedTab === "productos-a-crear" && canNormalize) setMovimientosView("a_crear");
+    else if (requestedTab === "productos-a-crear" && isAdmin) setMovimientosView("a_crear");
     if (!TABS.some((entry) => entry.key === normalizedRequestedTab) || normalizedRequestedTab === tab) return;
     setTab(normalizedRequestedTab);
-  }, [canNormalize, embedded, normalizedRequestedTab, requestedTab, requestedView, tab]);
+  }, [canNormalize, isAdmin, embedded, normalizedRequestedTab, requestedTab, requestedView, tab]);
 
   // Todo el stock de pañol, también "Por obra", va sin consumibles: tienen su
   // circuito propio (pedido de Ezequiel, 03/11/2026). Lo que una obra consumió
@@ -1266,7 +1266,7 @@ export default function StockPanolScreen({ profile, signOut, embedded = false, m
     [replenishmentCatalog, consumibleIds],
   );
   // Lo que pañol ingresó sin ficha: Técnica lo crea o lo vincula desde la bandeja.
-  const productosACrearCount = useMemo(() => (canNormalize ? productosACrear(rows).length + fichasPanolPorConfirmar(fichasPendientes, rows).length : 0), [canNormalize, rows, fichasPendientes]);
+  const productosACrearCount = useMemo(() => (isAdmin ? productosACrear(rows).length + fichasPanolPorConfirmar(fichasPendientes, rows).length : 0), [isAdmin, rows, fichasPendientes]);
 
   const wmsProps = {
     sedeLocked,
@@ -1570,7 +1570,8 @@ export default function StockPanolScreen({ profile, signOut, embedded = false, m
                   <div role="group" aria-label="Tipo de movimiento" style={{ display: "inline-flex", gap: 2, padding: 2, border: `1px solid ${C.border}`, background: C.panelSolid, borderRadius: 8 }}>
                     {[
                       ["todos", "Historial"],
-                      ...(canNormalize ? [["normalizacion", "Estandarización"], ["a_crear", `Productos a crear${productosACrearCount ? ` (${productosACrearCount})` : ""}`]] : []),
+                      ...(canNormalize ? [["normalizacion", "Estandarización"]] : []),
+                      ...(isAdmin ? [["a_crear", `Productos a crear${productosACrearCount ? ` (${productosACrearCount})` : ""}`]] : []),
                       ["devoluciones", "Devoluciones"],
                     ].map(([key, label]) => {
                       const active = movimientosView === key;
@@ -1584,7 +1585,7 @@ export default function StockPanolScreen({ profile, signOut, embedded = false, m
                 </div>
                 {movimientosView === "devoluciones" ? (
                   <DevolucionesPanel isMobile={isMobile} verPrecios={canSeePrices} />
-                ) : movimientosView === "a_crear" && canNormalize ? (
+                ) : movimientosView === "a_crear" && isAdmin ? (
                   <ProductosACrearPanel rows={rows} fichasPendientes={fichasPendientes} errorFichas={errorFichas} isMobile={isMobile} toast={toast} onSaved={cargar} onIrAEstandarizacion={() => handleMovimientosView("normalizacion")} onOpenCatalog={(id) => nav(`/catalogo-maestro?material=${id}`)} />
                 ) : movimientosView === "normalizacion" && canNormalize ? (
                   <NormalizacionIngresosPanel

@@ -1674,6 +1674,17 @@ export async function fetchFichasPanolPendientes() {
     .map((row) => ({ ...row, created_by_nombre: autores.get(row.created_by)?.username || "Pañol" }));
 }
 
+/** Resuelve todos los movimientos en la misma transacción que crea la ficha. */
+export async function resolverProductoPropuesto(ids, { materialId = null, ficha = null }) {
+  const { data, error } = await supabase.rpc("panol_resolver_producto_propuesto", {
+    p_ids: ids, p_material_id: materialId, p_ficha: ficha,
+    p_categoria_id: ficha ? await ensurePanolCategoriaGenericaId() : null,
+  });
+  if (error) throw error;
+  invalidatePanolCatalogFullCache();
+  return data;
+}
+
 export async function confirmarFichaPanol(materialId) {
   const { data, error } = await supabase.rpc("panol_confirmar_producto_catalogo", { p_material_id: materialId });
   if (error) throw error;
@@ -2549,6 +2560,7 @@ export async function crearEnvio({
           ? it.especificaciones
           : {},
       proveedor: it.proveedor ?? null,
+      propuesta_ficha: it.propuesta_ficha ?? null,
       rubro: it.rubro ?? null,
       tipo: it.tipo ?? null,
       tipo_label: it.tipo_label ?? it.tipoLabel ?? null,

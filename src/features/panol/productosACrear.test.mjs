@@ -65,3 +65,17 @@ test("fichas por confirmar excluyen consumibles, anulados, necesidades y pedidos
   const real = [fila({ id: "c", material_id: "m", descripcion: "Producto" })];
   for (const flags of [{ es_consumible: true }, { es_requisito: true }, { activo: false }]) assert.deepEqual(fichasPanolPorConfirmar([{ id: "m", ...flags }], real, { ahora: AHORA }), []);
 });
+
+test("la revisión conserva juntas las cotizaciones por ingreso y acepta pendientes anteriores", () => {
+  const base = { descripcion: "Sensor 12 V", codigo: "001-A" };
+  const rows = [
+    fila({ ...base, id: "1", proveedor: "Anterior", precio_unitario: 800, moneda: "ARS", created_at: "2026-10-10" }),
+    fila({ ...base, id: "2", propuesta_ficha: { proveedor: "Nuevo", precio_unitario: 0, moneda: "USD", notas: "Muestra" }, created_at: "2026-10-15" }),
+  ];
+  const [grupo] = productosACrear(rows, { ahora: AHORA });
+  assert.deepEqual(grupo.propuestas, [
+    { proveedor: "Nuevo", precio_unitario: 0, moneda: "USD", notas: "Muestra", unidad: "unidad" },
+    { proveedor: "Anterior", precio_unitario: 800, moneda: "ARS", notas: "", unidad: "unidad" },
+  ]);
+  assert.equal(grupo.enStock, 2);
+});

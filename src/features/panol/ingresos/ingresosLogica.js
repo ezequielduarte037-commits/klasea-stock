@@ -272,25 +272,31 @@ export function sumarSinPedido(cart = [], material, { cantidad = 1, obraId = nul
   }];
 }
 
-/** Algo que no tiene ficha: entra con la descripción y Técnica lo da de alta. */
-export function sumarSinFicha(cart = [], { descripcion, codigo = "", cantidad = 1, unidad = "unidad", obraId = null }) {
-  const desc = String(descripcion || "").trim();
-  const key = `n:${normalizarTexto(desc)}:${codeKey(codigo)}:${obraId || STOCK}`;
-  const actual = cart.find((l) => l.key === key);
-  if (actual) {
-    return cart.map((l) => (l.key === key ? { ...l, cantidad: texto(cantidadDe(l) + cantidad), agregadoAt: ahora() } : l));
-  }
-  return [...cart, {
-    key,
+function claveSinFicha({ label, codigo, unidad, obraId, propuesta_ficha: propuesta }) {
+  const base = [normalizarTexto(label), codeKey(codigo), obraId || STOCK];
+  const precio = propuesta?.precio_unitario;
+  const detalle = [unidad || "unidad", propuesta?.proveedor || "", precio ?? "", precio != null && precio !== "" ? propuesta.moneda || "ARS" : "", propuesta?.notas || ""];
+  return `n:${JSON.stringify([...base, ...detalle])}`;
+}
+
+/** Las cotizaciones distintas conservan su propio renglón y sus cantidades. */
+export function sumarSinFicha(cart = [], { descripcion, codigo = "", cantidad = 1, unidad = "unidad", obraId = null, propuesta_ficha = null, remitoItems = [] }) {
+  const linea = {
     tipo: "nuevo",
     materialId: null,
-    label: desc,
+    label: String(descripcion || "").trim(),
     codigo: String(codigo || "").trim(),
-    unidad: unidad || "unidad",
-    obraId: obraId || null,
+    unidad: unidad.trim() || "unidad",
+    obraId,
+    propuesta_ficha,
     cantidad: texto(cantidad),
     agregadoAt: ahora(),
-  }];
+    ...(remitoItems.length ? { remitoItems } : {}),
+  };
+  linea.key = claveSinFicha(linea);
+  const actual = cart.find((l) => l.tipo === "nuevo" && claveSinFicha(l) === linea.key);
+  if (actual) return cart.map((l) => l === actual ? juntarLineas({ ...linea, key: actual.key }, l) : l);
+  return [...cart, linea];
 }
 
 export function fijarCantidad(cart = [], key, n) {
@@ -321,7 +327,7 @@ export function cambiarObra(cart = [], key, obraId = null) {
   if (!l || l.tipo === "pedido") return cart;
   const nueva = l.tipo === "directo"
     ? `m:${l.materialId}:${obraId || STOCK}:${l.variante || ""}`
-    : `n:${normalizarTexto(l.label)}:${codeKey(l.codigo)}:${obraId || STOCK}`;
+    : claveSinFicha({ ...l, obraId });
   if (nueva === key) return cart;
   const otra = cart.find((x) => x.key === nueva);
   if (otra) {
@@ -444,6 +450,7 @@ export function planDeIngreso(cart = [], { sede, referencia = "" } = {}) {
       obra_id: l.obraId || null,
       material_id: l.materialId || null,
       proveedor: l.proveedor || null,
+      propuesta_ficha: l.propuesta_ficha || null,
       variante: l.variante || null,
       recepcion_estado: "recibido",
     })),
@@ -570,7 +577,7 @@ function renglonesPorDescripcion(pedidos = [], descripcion = "") {
  * Cada línea guarda de qué renglones del remito viene (`remitoItems`) para
  * marcarlos ingresados al confirmar.
  */
-export function cargarRemito(cart = [], items = [], { pedidos = [], catalogo = [] } = {}) {
+export function cargarRemito(cart = [], items = [], { pedidos = [], catalogo = [], proveedor = "", moneda = "ARS" } = {}) {
   const porId = new Map(catalogo.map((m) => [m.id, m]));
   const resumen = { aPedidos: 0, sinPedido: 0, sinFicha: 0, dudosos: 0, consumibles: [], sinCantidad: [], yaIngresados: 0 };
   let c = cart;
@@ -620,8 +627,11 @@ export function cargarRemito(cart = [], items = [], { pedidos = [], catalogo = [
         c = conRemito(c, `m:${material.id}:${STOCK}:`, it.id);
         if (!fueAPedido) resumen.sinPedido += 1;
       } else {
-        c = sumarSinFicha(c, { descripcion, cantidad: resto, unidad });
-        c = conRemito(c, `n:${normalizarTexto(descripcion)}:${codeKey("")}:${STOCK}`, it.id);
+        c = sumarSinFicha(c, {
+          descripcion, codigo: it.codigo || "", cantidad: resto, unidad,
+          propuesta_ficha: { proveedor, precio_unitario: it.precio_unitario ?? null, moneda: it.moneda || moneda },
+          remitoItems: it.id ? [it.id] : [],
+        });
         if (!fueAPedido) resumen.sinFicha += 1;
       }
     }

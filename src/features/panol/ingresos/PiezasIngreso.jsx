@@ -1,3 +1,4 @@
+import DatosComercialesFicha from "../DatosComercialesFicha";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -258,7 +259,7 @@ function FilaMaterial({ m, activa = false, onResaltar, onTocar }) {
 
 // ── El carrito ("Entra") ────────────────────────────────────────────────────
 
-export function CarritoIngreso({ cart = [], obras = [], sede, problemas = [], onSumar, onTeclado, onQuitar, onObra, onVariante, onVaciar, onConfirmar }) {
+export function CarritoIngreso({ cart = [], obras = [], sede, problemas = [], onSumar, onTeclado, onQuitar, onObra, onVariante, onEditar, onVaciar, onConfirmar }) {
   const [confirmandoVaciar, setConfirmandoVaciar] = useState(false);
   const grupos = carritoAgrupado(cart);
   const obraPorId = useMemo(() => new Map(obras.map((o) => [o.id, o.codigo])), [obras]);
@@ -312,6 +313,7 @@ export function CarritoIngreso({ cart = [], obras = [], sede, problemas = [], on
                 onQuitar={onQuitar}
                 onObra={onObra}
                 onVariante={onVariante}
+                onEditar={onEditar}
               />
             ))}
           </div>
@@ -345,7 +347,7 @@ export function PieConfirmar({ cart = [], problemas = [], onConfirmar }) {
   );
 }
 
-function LineaIngreso({ l, sede, obraTexto, problema, onSumar, onTeclado, onQuitar, onObra, onVariante }) {
+function LineaIngreso({ l, sede, obraTexto, problema, onSumar, onTeclado, onQuitar, onObra, onVariante, onEditar }) {
   const cantidad = cantidadDe(l);
   const cmp = comparaConPedido(l);
   return (
@@ -371,7 +373,7 @@ function LineaIngreso({ l, sede, obraTexto, problema, onSumar, onTeclado, onQuit
                 <button type="button" className="ing-destino" onClick={() => onObra(l.key)} title="A qué va: stock u obra">
                   {l.obraId ? null : <Warehouse size={12} aria-hidden="true" />} {obraTexto}
                 </button>
-                {l.tipo === "nuevo" ? <span className="ing-estado is-nuevo">sin ficha</span> : null}
+                {l.tipo === "nuevo" ? <button type="button" className="ing-destino" onClick={() => onEditar(l)}>Editar ficha{l.codigo ? ` · ${l.codigo}` : ""}</button> : null}
               </>
             )}
             <span>{l.unidad || "unidad"}</span>
@@ -687,9 +689,20 @@ export function ElegirObra({ obras = [], sede, actual = null, onElegir, onCerrar
   );
 }
 
-export function SinFicha({ codigo = "", descripcionInicial = "", consumible = null, onEntrar, onBuscar, onCerrar, onRafaga }) {
-  const [descripcion, setDescripcion] = useState(descripcionInicial);
-  const valida = descripcion.trim().length >= 4;
+export function SinFicha({ inicial = {}, editando = false, consumible = null, onEntrar, onBuscar, onCerrar, onRafaga }) {
+  const [descripcion, setDescripcion] = useState(inicial.descripcion || "");
+  const [codigo, setCodigo] = useState(inicial.codigo || "");
+  const [unidad, setUnidad] = useState(inicial.unidad || "unidad");
+  const [datos, setDatos] = useState(inicial.propuesta_ficha || {});
+  const valida = descripcion.trim().length >= 4 && !(Number(datos.precio_unitario) < 0);
+  function guardar() {
+    const precio = datos.precio_unitario;
+    onEntrar({
+      descripcion: descripcion.trim(), codigo: codigo.trim(), unidad: unidad.trim() || "unidad",
+      propuesta_ficha: { proveedor: datos.proveedor?.trim() || "", notas: datos.notas?.trim() || "",
+        precio_unitario: precio == null || precio === "" ? null : Number(precio), moneda: datos.moneda || "ARS" },
+    });
+  }
   if (consumible) {
     return (
       <Hoja titulo="Es un consumible" sub={consumible.descripcion} onCerrar={onCerrar}
@@ -707,14 +720,13 @@ export function SinFicha({ codigo = "", descripcionInicial = "", consumible = nu
   }
   return (
     <Hoja
-      titulo={codigo ? "Ese código no está en el catálogo" : "No está en el catálogo"}
-      sub={codigo ? <span className="mst-num">{codigo}</span> : null}
+      titulo={editando ? "Editar producto sin ficha" : "Producto sin ficha"}
       onCerrar={onCerrar}
       pie={(
         <>
           <button type="button" className="ui-btn" onClick={onBuscar}>Buscar por nombre</button>
-          <button type="button" className="ui-btn ui-btn-primario" disabled={!valida} onClick={() => onEntrar(descripcion.trim())}>
-            <PackagePlus size={15} aria-hidden="true" /> Entra sin ficha
+          <button type="button" className="ui-btn ui-btn-primario" disabled={!valida} onClick={guardar}>
+            <PackagePlus size={15} aria-hidden="true" /> {editando ? "Guardar cambios" : "Entra sin ficha"}
           </button>
         </>
       )}
@@ -728,9 +740,14 @@ export function SinFicha({ codigo = "", descripcionInicial = "", consumible = nu
           onRafaga={onRafaga}
           maxLength={200}
           autoFocus
-          onEnter={(e) => { e.preventDefault(); if (valida) onEntrar(descripcion.trim()); }}
+          onEnter={(e) => { e.preventDefault(); if (valida) guardar(); }}
         />
-        <span className="ing-ayuda" style={{ margin: 0 }}>Entra al stock igual. Técnica le arma la ficha desde «Productos a crear».</span>
+        <label className="mst-bloque-titulo" htmlFor="ing-codigo-propuesto">Código de ítem</label>
+        <input className="ui-input" id="ing-codigo-propuesto" value={codigo} maxLength={60} onChange={(e) => setCodigo(e.target.value)} />
+        <label className="mst-bloque-titulo" htmlFor="ing-unidad-propuesta">Unidad</label>
+        <input className="ui-input" id="ing-unidad-propuesta" value={unidad} maxLength={20} onChange={(e) => setUnidad(e.target.value)} />
+        <DatosComercialesFicha datos={datos} onChange={(patch) => setDatos((d) => ({ ...d, ...patch }))} />
+        <span className="ing-ayuda">Completá los datos que tengas. La propuesta queda para revisión en «Productos a crear».</span>
       </div>
     </Hoja>
   );

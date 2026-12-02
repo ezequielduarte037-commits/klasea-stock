@@ -1,3 +1,4 @@
+import DatosComercialesFicha from "./DatosComercialesFicha";
 import { C } from "@/theme";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Bot, ClipboardCopy, ClipboardPaste, Eye, Link2, MapPin, PackageSearch, RotateCcw, ScanLine, Search, X } from "lucide-react";
@@ -363,6 +364,8 @@ function normalizeItem(it) {
     material_id: it.material_id ?? it.materialId ?? "",
     requisito_material_id: it.requisito_material_id ?? it.requisitoMaterialId ?? "",
     proveedor: it.proveedor ?? "",
+    propuesta_ficha: it.propuesta_ficha ?? null,
+    a_crear: it.a_crear === true,
     rubro: it.rubro ?? "",
     ubicacion: it.ubicacion ?? it.ubicacionHabitual ?? "",
     ubicacion_obs: it.ubicacion_obs ?? it.ubicacionObs ?? "",
@@ -1883,6 +1886,10 @@ export default function EnviarAPanolModal({
       toast.warning("Agregá al menos un ítem.");
       return;
     }
+    if (items.some((it) => it.a_crear && !it.material_id && Number(it.propuesta_ficha?.precio_unitario) < 0)) {
+      toast.warning("Revisá el precio propuesto. Debe ser cero o mayor.");
+      return;
+    }
     // El reparto por obra no puede superar la cantidad del ítem.
     const num = (v) => Number(String(v ?? "").replace(",", ".")) || 0;
     // Un renglón sin cantidad entraba igual: quedaba en el kardex como
@@ -1961,6 +1968,7 @@ export default function EnviarAPanolModal({
           const precio = showPrices ? normalizePriceForDb(it.precio_unitario) : null;
           const base = {
             ...it,
+            propuesta_ficha: it.a_crear && !it.material_id ? (it.propuesta_ficha || {}) : null,
             codigo: String(it.codigo || "").trim().toUpperCase() || null,
             precio_unitario: precio,
             moneda: precio ? it.moneda || "ARS" : null,
@@ -2721,6 +2729,13 @@ export default function EnviarAPanolModal({
                         marcadoNuevo={it.a_crear === true}
                       />
                     )}
+                    {it.a_crear && !it.material_id && !puedeCrear(it) && (
+                      <div style={{ padding: 10 }}>
+                        <DatosComercialesFicha datos={{ proveedor: it.proveedor, ...it.propuesta_ficha }} onChange={(patch) => updateItem(i, {
+                          propuesta_ficha: { proveedor: it.proveedor, ...it.propuesta_ficha, ...patch },
+                        })} />
+                      </div>
+                    )}
                     {isRemito && (
                       <ItemLocationRow
                         item={it}
@@ -2767,7 +2782,7 @@ export default function EnviarAPanolModal({
               {soloConsumibles && (
                 <div style={{ display: "grid", gap: 3 }}>
                   <span style={{ color: C.text, fontSize: 13, fontWeight: 750 }}>¿No está en el catálogo? Ingresalo igual</span>
-                  <span style={{ color: C.t2, fontSize: 12, lineHeight: 1.4 }}>Cargá descripción y cantidad. Al guardar, queda pendiente en «Productos a crear» para que Técnica lo confirme.</span>
+                  <span style={{ color: C.t2, fontSize: 12, lineHeight: 1.4 }}>Cargá descripción y cantidad. Marcá «Es un producto nuevo» para agregar los datos que tengas y enviarlos a revisión.</span>
                 </div>
               )}
               <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : showPrices ? "minmax(260px,1fr) 130px 96px 120px 116px 88px" : "minmax(260px,1fr) 130px 96px 120px", gap: ingresoDesktop ? 8 : 6 }}>

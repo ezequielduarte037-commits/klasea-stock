@@ -1,7 +1,8 @@
+import DatosComercialesFicha from "./DatosComercialesFicha";
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Link2, LoaderCircle, PackagePlus, Search, X } from "lucide-react";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
-import { buscarCatalogoParaEstandarizacion, confirmarFichaPanol, crearPanolCatalogMaterial, invalidatePanolCatalogFullCache, vincularMovimientosAMaterial } from "@/features/panol/panolApi";
+import { buscarCatalogoParaEstandarizacion, confirmarFichaPanol, resolverProductoPropuesto } from "@/features/panol/panolApi";
 import { fichasPanolPorConfirmar, productosACrear } from "@/features/panol/productosACrear";
 
 const fmt = (n) => Number(Math.round(Number(n || 0) * 100) / 100).toLocaleString("es-AR");
@@ -10,7 +11,7 @@ const norm = (v) => String(v || "").toLowerCase().normalize("NFD").replace(/[̀-
 
 /**
  * Bandeja "Productos a crear". Pañol no da de alta productos de los barcos:
- * lo que llega sin ficha entra igual al stock y queda acá. Técnica (o Compras)
+ * lo que llega sin ficha entra igual al stock y queda acá. Técnica o un administrador
  * lo vincula a un producto que ya existe o lo crea; lo que se crea queda sin
  * revisar y sigue en Estandarización (rubro, proveedores, línea).
  */
@@ -23,7 +24,7 @@ export default function ProductosACrearPanel({ rows = [], fichasPendientes = [],
   const visibles = useMemo(() => {
     const q = norm(filtro);
     if (!q) return grupos;
-    return grupos.filter((g) => norm([g.descripcion, g.codigo, g.proveedor, ...g.obras, g.quien].join(" ")).includes(q));
+    return grupos.filter((g) => norm([g.descripcion, g.codigo, g.proveedor, ...(g.propuestas || []).map((p) => p.proveedor), ...g.obras, g.quien].join(" ")).includes(q));
   }, [filtro, grupos]);
 
   return (
@@ -32,7 +33,7 @@ export default function ProductosACrearPanel({ rows = [], fichasPendientes = [],
       <div className="pac-cab">
         <div className="pac-cab-texto">
           <div className="pac-titulo">Productos a crear <span className="pac-num">{grupos.length}</span></div>
-          <div className="pac-sub">Ingresos sin ficha y productos creados por Pañol que esperan confirmación de Técnica.</div>
+          <div className="pac-sub">Ingresos sin ficha y productos creados por Pañol que esperan confirmación de Técnica o de un administrador.</div>
         </div>
         {grupos.length > 4 ? (
           <label className="pac-buscar">
@@ -130,7 +131,7 @@ function Resolver({ grupo: g, toast, confirmar, onListo, onIrAEstandarizacion })
   const [resultados, setResultados] = useState(null);
   const [buscando, setBuscando] = useState(false);
   const [ocupado, setOcupado] = useState(false);
-  const [nuevo, setNuevo] = useState({ descripcion: g.descripcion, codigo: g.codigo, unidad: g.unidad || "unidad" });
+  const [nuevo, setNuevo] = useState(() => ({ descripcion: g.descripcion, codigo: g.codigo, unidad: g.unidad, proveedor: g.proveedor, ...g.propuestas[0] }));
   const movimientos = g.ids.length === 1 ? "1 movimiento" : `${g.ids.length} movimientos`;
 
   useEffect(() => {
@@ -152,13 +153,13 @@ function Resolver({ grupo: g, toast, confirmar, onListo, onIrAEstandarizacion })
   async function vincular(material) {
     const ok = await confirmar({
       title: `¿Vincular a «${material.descripcion}»?`,
-      message: `Los ${movimientos} de «${g.descripcion}» pasan a ese producto. El stock no cambia; cambia a qué ficha pertenece.`,
+      message: `Los ${movimientos} de «${g.descripcion}» pasan a ese producto. Se conserva la cantidad registrada.`,
       confirmLabel: "Vincular",
     });
     if (!ok) return;
     setOcupado(true);
     try {
-      await vincularMovimientosAMaterial(g.ids, material.id);
+      await resolverProductoPropuesto(g.ids, { materialId: material.id });
       await onListo(`Vinculado a «${material.descripcion}».`);
     } catch (err) {
       toast?.error?.(err?.message || "No se pudo vincular.");
@@ -171,15 +172,8 @@ function Resolver({ grupo: g, toast, confirmar, onListo, onIrAEstandarizacion })
     if (nuevo.descripcion.trim().length < 4) { toast?.warning?.("Escribí un nombre con marca, medida o modelo."); return; }
     setOcupado(true);
     try {
-      const creado = await crearPanolCatalogMaterial({
-        descripcion: nuevo.descripcion.trim(),
-        codigo: nuevo.codigo,
-        unidad: nuevo.unidad || "unidad",
-        proveedor: g.proveedor,
-      });
-      invalidatePanolCatalogFullCache();
-      await vincularMovimientosAMaterial(g.ids, creado.id);
-      await onListo(`Creado «${creado.descripcion}» y vinculado. Completá rubro y línea en Estandarización.`);
+      await resolverProductoPropuesto(g.ids, { ficha: nuevo });
+      await onListo(`Ficha confirmada para «${nuevo.descripcion.trim()}». Movimientos vinculados: ${g.ids.length}.`);
     } catch (err) {
       toast?.error?.(err?.message || "No se pudo crear el producto.");
       setOcupado(false);
@@ -218,7 +212,12 @@ function Resolver({ grupo: g, toast, confirmar, onListo, onIrAEstandarizacion })
         </div>
 
         <form className="pac-bloque" onSubmit={crear}>
-          <div className="pac-bloque-titulo">Es nuevo: crear el producto</div>
+          <div className="pac-bloque-titulo">Revisar propuesta de alta</div>
+          {g.propuestas.length > 1 && <label className="pac-campo"><span>Datos de los ingresos</span>
+            <select className="ui-input" defaultValue="0" onChange={(e) => setNuevo((n) => ({ ...n, ...g.propuestas[Number(e.target.value)] }))}>
+              {g.propuestas.map((p, i) => <option key={i} value={i}>{[i + 1, p.proveedor, p.precio_unitario !== "" ? `${p.moneda} ${p.precio_unitario}` : "", p.unidad, p.notas].filter(Boolean).join(" · ")}</option>)}
+            </select>
+          </label>}
           <div className="pac-form">
             <label className="pac-campo is-nombre">
               <span>Nombre</span>
@@ -233,12 +232,13 @@ function Resolver({ grupo: g, toast, confirmar, onListo, onIrAEstandarizacion })
               <input className="ui-input" value={nuevo.unidad} onChange={(e) => setNuevo((n) => ({ ...n, unidad: e.target.value }))} maxLength={20} />
             </label>
           </div>
+          <DatosComercialesFicha datos={nuevo} onChange={(patch) => setNuevo((n) => ({ ...n, ...patch }))} />
           <div className="pac-pie">
-            <span className="pac-nota">Queda sin revisar: rubro, proveedores y línea se completan en{" "}
+            <span className="pac-nota">Después podés completar el rubro y la línea en{" "}
               {onIrAEstandarizacion ? <button type="button" className="pac-link" onClick={onIrAEstandarizacion}>Estandarización</button> : "Estandarización"}.
             </span>
             <button type="submit" className="ui-btn ui-btn-primario">
-              {ocupado ? <LoaderCircle size={15} className="pac-gira" /> : <PackagePlus size={15} aria-hidden="true" />} Crear y vincular {movimientos}
+              {ocupado ? <LoaderCircle size={15} className="pac-gira" /> : <PackagePlus size={15} aria-hidden="true" />} Confirmar y crear ficha
             </button>
           </div>
         </form>

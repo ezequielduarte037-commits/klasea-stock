@@ -617,7 +617,7 @@ export default function MostradorIngresos({ sede, profile, pedidoInicial = null 
       return;
     }
     if (!catalogo || !envios) { toast.info("Todavía estoy trayendo los pedidos y el catálogo. Probá de nuevo en un momento."); return; }
-    const { cart: siguiente, resumen } = cargarRemito(cartRef.current, receipt.items || [], { pedidos, catalogo });
+    const { cart: siguiente, resumen } = cargarRemito(cartRef.current, receipt.items || [], { pedidos, catalogo, proveedor: receipt.proveedor, moneda: receipt.moneda });
     const entraron = resumen.aPedidos + resumen.sinPedido + resumen.sinFicha;
     const nombre = referenciaDeRemito(receipt);
     if (!entraron) {
@@ -712,12 +712,15 @@ export default function MostradorIngresos({ sede, profile, pedidoInicial = null 
   } else if (capa?.tipo === "sinFicha") {
     capaVista = (
       <SinFicha
-        codigo={capa.codigo || ""}
-        descripcionInicial={capa.descripcion || ""}
+        key={capa.linea?.key || capa.codigo || "nuevo"}
+        inicial={capa.linea ? { ...capa.linea, descripcion: capa.linea.label } : capa}
+        editando={Boolean(capa.linea)}
         consumible={capa.consumible || null}
-        onEntrar={(descripcion) => {
+        onEntrar={(datos) => {
+          const previa = capa.linea;
+          const base = previa ? quitarLinea(cartRef.current, previa.key) : cartRef.current;
+          aplicarCarrito(sumarSinFicha(base, { ...datos, cantidad: previa ? cantidadDe(previa) : 1, obraId: previa?.obraId, remitoItems: previa?.remitoItems }));
           setCapa(null);
-          aplicarCarrito(sumarSinFicha(cartRef.current, { descripcion, codigo: capa.codigo || "" }));
           cambiarTexto("");
         }}
         onBuscar={() => { setCapa(null); cambiarTexto(""); window.setTimeout(() => campoRef.current?.focus(), 30); }}
@@ -849,6 +852,7 @@ export default function MostradorIngresos({ sede, profile, pedidoInicial = null 
               onSumar={(key, d) => aplicarCarrito(sumarCantidad(cartRef.current, key, d))}
               onTeclado={(key) => setCapa({ tipo: "teclado", key })}
               onQuitar={(key) => aplicarCarrito(quitarLinea(cartRef.current, key))}
+              onEditar={(linea) => setCapa({ tipo: "sinFicha", linea })}
               onObra={(key) => setCapa({ tipo: "obra", key })}
               onVariante={(key, v) => aplicarCarrito(cambiarVariante(cartRef.current, key, v))}
               onVaciar={vaciar}

@@ -25,6 +25,25 @@ export function renglonSinProducto(row = {}) {
   return rowCountsAsStock(row) || rowHasRecordedEgreso(row);
 }
 
+// Cada alternativa conserva juntos proveedor, precio y moneda del mismo ingreso.
+export function propuestasDelGrupo(filas) {
+  const opciones = new Map();
+  const recientes = [...filas].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+  for (const f of recientes) {
+    const propuesta = f.propuesta_ficha || {};
+    const precio = propuesta.precio_unitario ?? f.precio_unitario;
+    const opcion = {
+      proveedor: propuesta.proveedor || f.proveedor || "",
+      precio_unitario: precio ?? "",
+      moneda: propuesta.moneda || f.moneda || "ARS",
+      notas: propuesta.notas || "",
+      unidad: f.unidad || "unidad",
+    };
+    if (opcion.proveedor || opcion.precio_unitario !== "" || opcion.notas || f.propuesta_ficha) opciones.set(JSON.stringify(opcion), opcion);
+  }
+  return [...opciones.values()];
+}
+
 /**
  * Agrupa los renglones sin producto. Se muestra lo que todavía tiene saldo y lo
  * que se movió en los últimos `dias` (aunque ya haya salido, vincularlo deja
@@ -42,7 +61,7 @@ export function productosACrear(rows = [], { ahora = Date.now(), dias = DIAS_REC
         descripcion: String(row.descripcion).trim(),
         codigo: String(row.codigo || "").trim(),
         unidad: row.unidad || "unidad",
-        proveedor: String(row.proveedor || "").trim(),
+        proveedor: String(row.propuesta_ficha?.proveedor || row.proveedor || "").trim(),
         enStock: 0,
         filas: [],
         sedes: new Set(),
@@ -54,7 +73,7 @@ export function productosACrear(rows = [], { ahora = Date.now(), dias = DIAS_REC
     }
     g.filas.push(row);
     g.enStock += rowDelta(row);
-    if (!g.proveedor && row.proveedor) g.proveedor = String(row.proveedor).trim();
+    if (!g.proveedor) g.proveedor = String(row.propuesta_ficha?.proveedor || row.proveedor || "").trim();
     if (rowSede(row)) g.sedes.add(rowSede(row));
     if (row.obra_id) g.obras.add(rowObraLabel(row));
     const at = rowMovementAt(row);
@@ -70,6 +89,7 @@ export function productosACrear(rows = [], { ahora = Date.now(), dias = DIAS_REC
       enStock: Math.round(g.enStock * 1000) / 1000,
       sedes: [...g.sedes].sort(),
       obras: [...g.obras].sort((a, b) => a.localeCompare(b, "es", { numeric: true })),
+      propuestas: propuestasDelGrupo(g.filas),
       ids: g.filas.map((f) => f.id).filter(Boolean),
     }))
     .filter((g) => g.enStock > 0.0001 || (g.ultimo && new Date(g.ultimo).getTime() >= desde))

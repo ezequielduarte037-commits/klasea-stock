@@ -255,3 +255,18 @@ test("envíos y barcos de un ingreso", () => {
   assert.deepEqual(enviosDelIngreso(cart).length, 2);
   assert.deepEqual(obrasDelIngreso(cart), ["o1", "o7"]);
 });
+
+test("las cotizaciones de Pañol siguen pendientes y conservan proveedor, precio y notas al mover la obra", () => {
+  const datos = { descripcion: "Sensor de nivel", codigo: "001-A", unidad: "pieza" };
+  const a = { proveedor: "Proveedor A", precio_unitario: 12.5, moneda: "USD", notas: "Modelo corto" };
+  const b = { proveedor: "Proveedor B", precio_unitario: 0, moneda: "ARS", notas: "Muestra" };
+  let cart = sumarSinFicha([], { ...datos, propuesta_ficha: a, remitoItems: ["r1"] });
+  cart = sumarSinFicha(cart, { ...datos, propuesta_ficha: a, remitoItems: ["r2"] });
+  cart = sumarSinFicha(cart, { ...datos, propuesta_ficha: b });
+  assert.equal(cart.length, 2);
+  assert.deepEqual(cart[0].remitoItems.sort(), ["r1", "r2"]);
+  cart = cambiarObra(cart, cart[0].key, "obra");
+  const { items } = planDeIngreso(cart, { sede: "Pampa", referencia: "123" }).crear;
+  assert.deepEqual(items.map((it) => [it.cantidad, it.obra_id, it.propuesta_ficha]), [["2", "obra", a], ["1", null, b]]);
+  assert.ok(items.every((it) => it.codigo === "001-A" && it.material_id === null && it.precio_unitario == null));
+});
