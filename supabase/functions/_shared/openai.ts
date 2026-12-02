@@ -14,8 +14,8 @@
 //   OPENROUTER_API_KEY            (obligatoria) sk-or-v1-… → https://openrouter.ai/keys
 //   GROQ_API_KEY                  (obligatoria sólo para transcribir audios)
 //   OPENROUTER_BASE_URL           (opcional) default https://openrouter.ai/api/v1
-//   OPENROUTER_MODEL_EXTRACT      (opcional) default google/gemini-2.5-pro
-//   OPENROUTER_MODEL_PDF_FALLBACK (opcional) default google/gemini-2.5-flash
+//   OPENROUTER_MODEL_EXTRACT      (opcional) default google/gemini-3.5-flash
+//   OPENROUTER_MODEL_PDF_FALLBACK (opcional) default google/gemini-3.1-flash-lite
 //   OPENROUTER_MODEL_CHAT         (opcional) default openai/gpt-4o-mini
 //   OPENROUTER_MODEL_SOLICITUD    (opcional) modelo para leer la solicitud de
 //                                 pañol manuscrita; si no está, usa el de extract.
@@ -25,13 +25,17 @@
 // o apuntar a otro gateway compatible no tiene que requerir un deploy de código.
 const OR_BASE = Deno.env.get("OPENROUTER_BASE_URL") || "https://openrouter.ai/api/v1";
 // Extracción de remitos/facturas/presupuestos (visión + PDF + texto).
-// Gemini Pro lee mejor fotos con mala luz y respeta el prompt largo de reglas.
-// Si el costo se dispara, bajar a "google/gemini-2.5-flash" (misma familia, más barato).
-const OR_MODEL_EXTRACT = Deno.env.get("OPENROUTER_MODEL_EXTRACT") || "google/gemini-2.5-pro";
+// El 01/12/2026 OpenRouter retiró gemini-2.5-pro y gemini-2.5-flash y todas
+// las lecturas de remitos volvieron 404 ("no provider serves this model").
+// 3.5 Flash cuesta lo mismo que el 2.5 Pro de antes y lee mejor; se eligen
+// versiones estables, no "preview", que son las primeras en desaparecer.
+// Si un modelo vuelve a retirarse alcanza con cambiar el secreto, sin deploy.
+const OR_MODEL_EXTRACT = Deno.env.get("OPENROUTER_MODEL_EXTRACT") || "google/gemini-3.5-flash";
 // Gemini puede leer el PDF original, incluido el escaneo. Evita depender del
 // parser externo (pdf-text fue retirado y redirige a otro servicio).
 const PDF_NATIVO = /^google\/gemini-/.test(OR_MODEL_EXTRACT);
-const OR_MODEL_PDF_FALLBACK = Deno.env.get("OPENROUTER_MODEL_PDF_FALLBACK") || "google/gemini-2.5-flash";
+// Respaldo barato y rápido (mismo precio que el 2.5 Flash retirado).
+const OR_MODEL_PDF_FALLBACK = Deno.env.get("OPENROUTER_MODEL_PDF_FALLBACK") || "google/gemini-3.1-flash-lite";
 // Chat conversacional de WhatsApp: mini alcanza y es mucho más barato.
 const OR_MODEL_CHAT = Deno.env.get("OPENROUTER_MODEL_CHAT") || "openai/gpt-4o-mini";
 // Letra manuscrita: por default el mismo que lee remitos, que es el que mejor
@@ -132,6 +136,26 @@ function groqAuth(): string {
   return `Bearer ${key}`;
 }
 
+// Gemini 3 devuelve el documento envuelto en una lista: `[ { ...items } ]`.
+// Con un solo documento se toma ese. Si el PDF trae varios comprobantes, se
+// juntan los renglones de los que son comprobante, como hacía 2.5 al leerlos
+// juntos; lo que no es comprobante no aporta productos.
+export function desenvolverDocumento(valor: unknown): unknown {
+  if (!Array.isArray(valor)) return valor;
+  const docs = valor.filter((d) => d && typeof d === "object" && !Array.isArray(d)) as any[];
+  if (docs.length !== valor.length || !docs.length) return valor;
+  if (docs.length === 1) return docs[0];
+  const comprobantes = docs.filter((d) => d.es_comprobante !== false);
+  if (!comprobantes.length) return docs[0];
+  const unicos = (lista: unknown[]) => [...new Set(lista.filter(Boolean).map(String))];
+  return {
+    ...comprobantes[0],
+    numero: unicos(comprobantes.map((d) => d.numero)).join(" / ") || null,
+    items: comprobantes.flatMap((d) => Array.isArray(d.items) ? d.items : []),
+    dudas: unicos(docs.flatMap((d) => Array.isArray(d.dudas) ? d.dudas : [])),
+  };
+}
+
 // La extracción puede devolver JSON cortado aun con HTTP 200. Se reintenta la
 // misma lectura antes de pasar a OCR, sin aceptar renglones parciales como éxito.
 async function pedirComprobante(
@@ -171,7 +195,7 @@ async function pedirComprobante(
       const content = String(choice?.message?.content || "").trim()
         .replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
       let parsed;
-      try { parsed = JSON.parse(content); } catch {
+      try { parsed = desenvolverDocumento(JSON.parse(content)); } catch {
         // No registrar el documento ni devolver su contenido en un error.
         throw new OpenRouterRequestError(operation, null, "Respuesta JSON inválida", "invalid_response");
       }
@@ -618,7 +642,8 @@ Formato:
         model,
         temperature: 0,
         max_tokens: 16000,
-        reasoning: /gemini-2\.5-flash(?:$|:)/.test(model) ? { enabled: false } : { effort: "low" },
+        // El respaldo va sin razonamiento: está para responder rápido.
+        reasoning: model === OR_MODEL_PDF_FALLBACK ? { enabled: false } : { effort: "low" },
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: system + exhaustiveTableProtocol + (input.contexto || "") },
@@ -920,7 +945,9 @@ Formato EXACTO de salida:
   // deno-lint-ignore no-explicit-any
   let parsed: any;
   try {
+    // Gemini 3 puede envolver el objeto en una lista de un elemento.
     parsed = JSON.parse(content);
+    if (Array.isArray(parsed) && parsed.length === 1) parsed = parsed[0];
   } catch {
     throw new Error(`OpenRouter devolvió JSON inválido: ${String(content).slice(0, 200)}`);
   }
@@ -1056,7 +1083,9 @@ Devolvé un objeto por cada línea recibida, con su mismo index.`;
 
   let parsed: any;
   try {
+    // Gemini 3 puede envolver el objeto en una lista de un elemento.
     parsed = JSON.parse(content);
+    if (Array.isArray(parsed) && parsed.length === 1) parsed = parsed[0];
   } catch {
     throw new Error(`OpenRouter devolvió JSON inválido: ${String(content).slice(0, 200)}`);
   }
@@ -1341,7 +1370,9 @@ Hoy es ${today}.`;
 
   let parsed: any;
   try {
+    // Gemini 3 puede envolver el objeto en una lista de un elemento.
     parsed = JSON.parse(content);
+    if (Array.isArray(parsed) && parsed.length === 1) parsed = parsed[0];
   } catch {
     throw new Error(`OpenRouter devolvió JSON inválido: ${String(content).slice(0, 200)}`);
   }
@@ -1456,7 +1487,9 @@ Hoy es ${today}.`;
 
   let parsed: any;
   try {
+    // Gemini 3 puede envolver el objeto en una lista de un elemento.
     parsed = JSON.parse(content);
+    if (Array.isArray(parsed) && parsed.length === 1) parsed = parsed[0];
   } catch {
     throw new Error(`OpenRouter devolvió JSON inválido: ${String(content).slice(0, 200)}`);
   }

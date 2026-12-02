@@ -96,7 +96,7 @@ test('timeout del modelo principal cambia de modelo sin gastar el plazo en un re
   t.mock.method(AbortSignal, 'timeout', ms => { plazos.push(ms); return new AbortController().signal; });
   await simular(t, [() => { ahora += 35_000; throw new DOMException('Signal timed out.', 'TimeoutError'); }, () => respuesta()], async llamadas => {
     assert.equal((await pdf()).items[0].codigo, 'M0047');
-    assert.deepEqual(llamadas.map(x => x.model), ['google/gemini-2.5-pro', 'google/gemini-2.5-flash']);
+    assert.deepEqual(llamadas.map(x => x.model), ['google/gemini-3.5-flash', 'google/gemini-3.1-flash-lite']);
     assert.deepEqual(plazos, [35_000, 45_000]);
     assert.deepEqual(llamadas[1].reasoning, { enabled: false });
     assert.equal(llamadas[1].messages[1].content[1].file.file_data, llamadas[0].messages[1].content[1].file.file_data);
@@ -155,4 +155,21 @@ test('foto y texto conservan código y unidad para emparejar el catálogo de con
 });
 test('acepta un objeto completo rodeado solo por fences de markdown', async t => {
   await simular(t, [() => respuesta('```json\n' + JSON.stringify(documento) + '\n```')], async () => assert.equal((await pdf()).items.length, 1));
+});
+
+test('Gemini 3 envuelve el documento en una lista: se acepta igual', async t => {
+  await simular(t, [() => respuesta([documento])], async llamadas => {
+    const d = await pdf();
+    assert.equal(d.items[0].codigo, 'M0047');
+    assert.equal(llamadas.length, 1);
+  });
+});
+test('varios comprobantes en una lista juntan renglones y números; lo que no es comprobante no suma', async t => {
+  const otro = { ...documento, numero: 'R-124', items: [{ codigo: 'C0032', descripcion: 'Cinta', cantidad: 2 }] };
+  const ajeno = { tipo_documento: 'otro', es_comprobante: false, items: [{ codigo: 'X', descripcion: 'no', cantidad: 1 }] };
+  await simular(t, [() => respuesta([documento, otro, ajeno])], async () => {
+    const d = await pdf();
+    assert.deepEqual(d.items.map(i => i.codigo), ['M0047', 'C0032']);
+    assert.equal(d.numero, 'R-123 / R-124');
+  });
 });

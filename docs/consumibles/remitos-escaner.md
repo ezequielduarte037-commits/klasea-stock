@@ -116,3 +116,26 @@ esta implementación. No requiere migraciones.
 Verificado con pruebas de lógica y navegación en la pantalla real con respuestas
 de servidor simuladas: detección automática, selección ambigua, entrega parcial,
 escaneo posterior a Recibir y aviso de pedido ya recibido.
+
+## Modelos retirados por OpenRouter (2 de diciembre de 2026)
+
+Desde el 1/12 a las 13:52 (Argentina) toda lectura devolvía 503 en unos 3
+segundos. No era el crédito: OpenRouter retiró `google/gemini-2.5-pro` y
+`google/gemini-2.5-flash` ("no provider serves this model anymore", 404) y las
+tres vías (principal, respaldo y OCR) usaban esos dos modelos.
+
+- Principal: `google/gemini-3.5-flash` (mismo costo que el 2.5 Pro).
+- Respaldo y OCR: `google/gemini-3.1-flash-lite` (mismo costo que el 2.5 Flash).
+- Gemini 3 devuelve el documento envuelto en una lista (`[ {...} ]`); antes eso
+  se rechazaba como "Respuesta sin lista de renglones". Ahora se desenvuelve y,
+  si el PDF trae varios comprobantes, se juntan sus renglones.
+
+Probado contra OpenRouter real con remitos escaneados del pañol de Chubut
+(25 y 30/11): 6, 39 y 64 renglones al primer intento, entre 5 y 22 segundos,
+sin registrar ingresos. Se desplegaron `extraer-comprobante`,
+`vincular-comprobante` y `extraer-solicitud-panol`. `wa-webhook` quedó sin
+desplegar porque tiene cambios propios pendientes.
+
+Si un modelo vuelve a retirarse: los registros de la función lo dicen con
+"no longer available"; se cambia `OPENROUTER_MODEL_EXTRACT` o
+`OPENROUTER_MODEL_PDF_FALLBACK` en los secretos, sin tocar código.
