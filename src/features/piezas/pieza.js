@@ -71,7 +71,7 @@ const materialArista = p => new THREE.LineBasicMaterial({
   color: esClaro(p.color) ? "#2a2d33" : "#aab1bc", transparent: true, opacity: esClaro(p.color) ? 0.5 : 0.35,
 });
 
-/* Arma la pieza: materiales por parte, apoyada en el piso (y = 0) y centrada. */
+/* Arma la pieza: materiales por parte, apoyada en el piso y centrada. */
 export async function leerPieza(buffer) {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
@@ -97,12 +97,20 @@ export async function leerPieza(buffer) {
       }
     });
   });
+  apoyar(raiz, false);
+  return { meta, raiz, partes: partes.filter(p => p.objetos.length) };
+}
+
+/* Apoyada en el piso (y = 0) y centrada; dada vuelta, girada media vuelta
+   sobre el largo (como se da vuelta un casco al sacarlo del molde). */
+export function apoyar(raiz, volteada) {
+  raiz.position.set(0, 0, 0);
+  raiz.rotation.set(volteada ? Math.PI : 0, 0, 0);
   raiz.updateMatrixWorld(true);
   const caja = new THREE.Box3().setFromObject(raiz);
   const centro = caja.getCenter(new THREE.Vector3());
   raiz.position.set(-centro.x, -caja.min.y, -centro.z);
   raiz.updateMatrixWorld(true);
-  return { meta, raiz, partes: partes.filter(p => p.objetos.length) };
 }
 
 /* La parte elegida se tiñe con el color de la marca, sin perder del todo el

@@ -9,11 +9,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Canvas } from "@react-three/fiber";
 import * as THREE from "three";
-import { CircleHelp, Crosshair, Eye, EyeOff, Layers, RotateCcw, Ruler, Scissors, X } from "lucide-react";
+import { CircleHelp, Crosshair, Eye, EyeOff, FlipVertical2, Layers, RotateCcw, Ruler, Scissors, X } from "lucide-react";
 import LogoK from "@/components/ui/LogoK";
 import BrandLoader from "@/components/ui/BrandLoader";
 import VisorPieza from "./VisorPieza";
-import { VISTA_DEL_CORTE, bajarPieza, cajaDe, leerPieza, mm, porGrupo, tokenValido } from "./pieza";
+import { VISTA_DEL_CORTE, apoyar, bajarPieza, cajaDe, leerPieza, mm, porGrupo, tokenValido } from "./pieza";
 
 // El three.js del proyecto dibuja sólo con WebGL 2 (sin él, el lienzo no arranca).
 function hayWebGL2() {
@@ -66,6 +66,7 @@ export default function PiezaScreen() {
   // La parte tocada y, si se la está viendo sola, lo que estaba a la vista antes.
   const [elegida, setElegida] = useState(null);
   const [antesDeAislar, setAntesDeAislar] = useState(null);
+  const [volteada, setVolteada] = useState(false);
 
   useEffect(() => {
     if (!tokenValido(token) || !webgl) return undefined;
@@ -101,7 +102,8 @@ export default function PiezaScreen() {
     return () => window.clearTimeout(t);
   }, [estado.fase]);
 
-  const caja = useMemo(() => (pieza ? cajaDe(pieza.partes, visibles) : null), [pieza, visibles]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- dar vuelta mueve las mallas: la caja cambia de lugar
+  const caja = useMemo(() => (pieza ? cajaDe(pieza.partes, visibles) : null), [pieza, visibles, volteada]);
   const medidas = caja && !caja.isEmpty() ? caja.getSize(new THREE.Vector3()) : null;
   const ir = vista => setPedido(p => ({ vista, n: p.n + 1 }));
   const encuadrar = id => setPedido(p => ({ vista: null, parte: id, n: p.n + 1 }));
@@ -109,6 +111,12 @@ export default function PiezaScreen() {
   const parteElegida = pieza?.partes.find(p => p.id === elegida) || null;
   const sola = !!antesDeAislar && visibles.size === 1 && visibles.has(elegida);
 
+  // Se apoya ya (antes de dibujar) para que cajas, corte y medidas la vean así.
+  function darVuelta() {
+    apoyar(pieza.raiz, !volteada);
+    setVolteada(v => !v);
+    setPuntos([]);
+  }
   function elegir(id) {
     setElegida(id);
     setPista(false);
@@ -167,7 +175,8 @@ export default function PiezaScreen() {
     const tam = caja.getSize(new THREE.Vector3());
     if (corte.eje === "largo") return `a ${mm(tam.x * corte.t)} de proa`;
     if (corte.eje === "alto") return `a ${mm(tam.y * (1 - corte.t))} del piso`;
-    const desdeCentro = (0.5 - corte.t) * tam.z;
+    // Dada vuelta, babor y estribor cambian de lado.
+    const desdeCentro = (0.5 - corte.t) * tam.z * (volteada ? -1 : 1);
     return Math.abs(desdeCentro) < 0.0005 ? "en el centro" : `a ${mm(Math.abs(desdeCentro))} del centro, ${desdeCentro > 0 ? "a estribor" : "a babor"}`;
   };
 
@@ -215,7 +224,7 @@ export default function PiezaScreen() {
             gl.shadowMap.autoUpdate = false;
           }}>
           <VisorPieza pieza={pieza} visibles={visibles} pedido={pedido} modo={modo} corte={corte} puntos={puntos} onPunto={agregarPunto}
-            elegida={elegida} onElegir={elegir} />
+            elegida={elegida} onElegir={elegir} volteada={volteada} />
         </Canvas>
       </div>
 
@@ -247,6 +256,7 @@ export default function PiezaScreen() {
               <li><b>Mover</b> arrastrá con dos dedos</li>
               <li><b>Centrar</b> doble toque sobre la pieza</li>
               <li><b>Elegir</b> tocá una parte para ver qué es</li>
+              <li><b>Dar vuelta</b> el botón con las flechas</li>
             </ul>
           ) : (
             <ul>
@@ -255,6 +265,7 @@ export default function PiezaScreen() {
               <li><b>Mover</b> arrastrá con el botón derecho</li>
               <li><b>Centrar</b> doble clic sobre la pieza</li>
               <li><b>Elegir</b> clic en una parte para ver qué es</li>
+              <li><b>Dar vuelta</b> el botón con las flechas</li>
             </ul>
           )}
           <p>Largo × ancho × alto en milímetros, de las partes que estén a la vista.</p>
@@ -314,6 +325,7 @@ export default function PiezaScreen() {
           <button type="button" className="ui-btn" onClick={() => setHoja(true)}><Layers size={16} /> Partes</button>
           <button type="button" className={`ui-btn${modo === "medir" ? " ui-btn-suave" : ""}`} aria-pressed={modo === "medir"} onClick={() => cambiarModo("medir")}><Ruler size={16} /> Medir</button>
           <button type="button" className={`ui-btn${modo === "corte" ? " ui-btn-suave" : ""}`} aria-pressed={modo === "corte"} onClick={() => cambiarModo("corte")}><Scissors size={16} /> Corte</button>
+          <button type="button" className={`ui-btn ui-btn-icono${volteada ? " ui-btn-suave" : ""}`} aria-label="Dar vuelta la pieza" aria-pressed={volteada} title="Dar vuelta" onClick={darVuelta}><FlipVertical2 size={16} /></button>
           <button type="button" className="ui-btn ui-btn-icono" aria-label="Volver a la vista inicial" onClick={() => { setModo(null); setPuntos([]); setElegida(null); ir("tres"); }}><RotateCcw size={16} /></button>
         </div>
       </div>
@@ -465,7 +477,7 @@ const CSS = `
     transition: background-color .15s, color .15s, border-color .15s;
   }
   .pieza-root .pieza-chip.is-activo { background: var(--panel-3); border-color: var(--border-2); color: var(--text); }
-  .pieza-root .pieza-herramientas { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 6px; padding: 6px; }
+  .pieza-root .pieza-herramientas { display: grid; grid-template-columns: 1fr 1fr 1fr auto auto; gap: 6px; padding: 6px; }
   .pieza-root .pieza-herramientas .ui-btn { min-height: 42px; padding: 0 10px; }
 
   /* Celular acostado: vistas y herramientas en una sola fila. */
@@ -478,7 +490,7 @@ const CSS = `
     }
     .pieza-root .pieza-pista,
     .pieza-root .pieza-contexto { grid-column: 1 / -1; }
-    .pieza-root .pieza-herramientas { grid-template-columns: repeat(3, auto) auto; }
+    .pieza-root .pieza-herramientas { grid-template-columns: repeat(3, auto) auto auto; }
   }
 
   .pieza-root .pieza-medida {

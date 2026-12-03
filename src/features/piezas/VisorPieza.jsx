@@ -78,7 +78,7 @@ function Ambiente() {
   return null;
 }
 
-export default function VisorPieza({ pieza, visibles, pedido, modo, corte, puntos, onPunto, elegida, onElegir }) {
+export default function VisorPieza({ pieza, visibles, pedido, modo, corte, puntos, onPunto, elegida, onElegir, volteada }) {
   const camera = useThree(st => st.camera);
   const get = useThree(st => st.get);
   const invalidate = useThree(st => st.invalidate);
@@ -89,11 +89,14 @@ export default function VisorPieza({ pieza, visibles, pedido, modo, corte, punto
   // del lienzo (al abrir con el panel todavía sin medir, o al girar el celular).
   const agarrada = useRef(false);
   const tam = useThree(st => st.size);
-  const cajaTotal = useMemo(() => cajaDe(pieza.partes, new Set(pieza.partes.map(p => p.id))), [pieza]);
+  // Dar vuelta la pieza (volteada) mueve las mallas: las cajas se recalculan.
+  /* eslint-disable react-hooks/exhaustive-deps */
+  const cajaTotal = useMemo(() => cajaDe(pieza.partes, new Set(pieza.partes.map(p => p.id))), [pieza, volteada]);
   const caja = useMemo(() => {
     const c = cajaDe(pieza.partes, visibles);
     return c.isEmpty() ? cajaTotal : c;
-  }, [pieza, visibles, cajaTotal]);
+  }, [pieza, visibles, cajaTotal, volteada]);
+  /* eslint-enable react-hooks/exhaustive-deps */
   const radio = useMemo(() => cajaTotal.getBoundingSphere(new THREE.Sphere()).radius || 1, [cajaTotal]);
 
   // La escena se dibuja sólo cuando algo cambia (frameloop "demand") y la
@@ -102,6 +105,9 @@ export default function VisorPieza({ pieza, visibles, pedido, modo, corte, punto
     get().gl.shadowMap.needsUpdate = true;
     invalidate();
   }, [get, invalidate]);
+
+  // Dada vuelta cambia la sombra.
+  useEffect(() => { redibujar(); }, [volteada, redibujar]);
 
   // Partes a la vista.
   useEffect(() => {
