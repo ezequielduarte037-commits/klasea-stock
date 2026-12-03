@@ -9,11 +9,11 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Canvas } from "@react-three/fiber";
 import * as THREE from "three";
-import { CircleHelp, Layers, RotateCcw, Ruler, Scissors, X } from "lucide-react";
+import { CircleHelp, Crosshair, Eye, EyeOff, Layers, RotateCcw, Ruler, Scissors, X } from "lucide-react";
 import LogoK from "@/components/ui/LogoK";
 import BrandLoader from "@/components/ui/BrandLoader";
 import VisorPieza from "./VisorPieza";
-import { VISTA_DEL_CORTE, bajarPieza, cajaDe, leerPieza, mm, tokenValido } from "./pieza";
+import { VISTA_DEL_CORTE, bajarPieza, cajaDe, leerPieza, mm, porGrupo, tokenValido } from "./pieza";
 
 // El three.js del proyecto dibuja sólo con WebGL 2 (sin él, el lienzo no arranca).
 function hayWebGL2() {
@@ -63,6 +63,9 @@ export default function PiezaScreen() {
   const [ayuda, setAyuda] = useState(false);
   const [pista, setPista] = useState(true);
   const [intento, setIntento] = useState(0);
+  // La parte tocada y, si se la está viendo sola, lo que estaba a la vista antes.
+  const [elegida, setElegida] = useState(null);
+  const [antesDeAislar, setAntesDeAislar] = useState(null);
 
   useEffect(() => {
     if (!tokenValido(token) || !webgl) return undefined;
@@ -101,11 +104,50 @@ export default function PiezaScreen() {
   const caja = useMemo(() => (pieza ? cajaDe(pieza.partes, visibles) : null), [pieza, visibles]);
   const medidas = caja && !caja.isEmpty() ? caja.getSize(new THREE.Vector3()) : null;
   const ir = vista => setPedido(p => ({ vista, n: p.n + 1 }));
+  const encuadrar = id => setPedido(p => ({ vista: null, parte: id, n: p.n + 1 }));
+  const grupos = useMemo(() => (pieza ? porGrupo(pieza.partes) : []), [pieza]);
+  const parteElegida = pieza?.partes.find(p => p.id === elegida) || null;
+  const sola = !!antesDeAislar && visibles.size === 1 && visibles.has(elegida);
+
+  function elegir(id) {
+    setElegida(id);
+    setPista(false);
+  }
+  // Desde la lista: la parte se prende si estaba apagada y la cámara va a ella.
+  function irAParte(id) {
+    setVisibles(v => (v.has(id) ? v : new Set(v).add(id)));
+    elegir(id);
+    encuadrar(id);
+    setHoja(false);
+  }
+  function verSola(id) {
+    setAntesDeAislar(visibles);
+    setVisibles(new Set([id]));
+    encuadrar(id);
+  }
+  function verTodas() {
+    setVisibles(antesDeAislar);
+    setAntesDeAislar(null);
+  }
+  function ocultar(id) {
+    setVisibles(v => { const n = new Set(v); n.delete(id); return n; });
+    setElegida(null);
+  }
+  // Un grupo entero: si está todo a la vista se apaga; si no, se prende todo.
+  function alternarGrupo(g) {
+    const todas = g.partes.every(p => visibles.has(p.id));
+    setVisibles(v => {
+      const n = new Set(v);
+      g.partes.forEach(p => { if (todas) n.delete(p.id); else n.add(p.id); });
+      return n;
+    });
+  }
 
   function cambiarModo(m) {
     const nuevo = modo === m ? null : m;
     setModo(nuevo);
     setPuntos([]);
+    if (nuevo === "medir") setElegida(null);
     if (nuevo === "corte") ir(VISTA_DEL_CORTE[corte.eje]);
   }
   function elegirEje(eje) {
@@ -165,13 +207,15 @@ export default function PiezaScreen() {
       <div className="pieza-glow" />
       <div className="pieza-lienzo" aria-label={`${meta.titulo} en 3D`} onPointerDown={() => setPista(false)}>
         <Canvas dpr={[1, 1.75]} shadows frameloop="demand" gl={{ antialias: true, alpha: true }} camera={{ fov: 35, near: 0.02, far: 400, position: [6, 4, 7] }}
+          onPointerMissed={() => { if (modo !== "medir") setElegida(null); }}
           onCreated={({ gl }) => {
             gl.toneMapping = THREE.NeutralToneMapping;
             gl.toneMappingExposure = 1;
             gl.localClippingEnabled = true;
             gl.shadowMap.autoUpdate = false;
           }}>
-          <VisorPieza pieza={pieza} visibles={visibles} pedido={pedido} modo={modo} corte={corte} puntos={puntos} onPunto={agregarPunto} />
+          <VisorPieza pieza={pieza} visibles={visibles} pedido={pedido} modo={modo} corte={corte} puntos={puntos} onPunto={agregarPunto}
+            elegida={elegida} onElegir={elegir} />
         </Canvas>
       </div>
 
@@ -202,6 +246,7 @@ export default function PiezaScreen() {
               <li><b>Acercar</b> pellizcá con dos dedos</li>
               <li><b>Mover</b> arrastrá con dos dedos</li>
               <li><b>Centrar</b> doble toque sobre la pieza</li>
+              <li><b>Elegir</b> tocá una parte para ver qué es</li>
             </ul>
           ) : (
             <ul>
@@ -209,6 +254,7 @@ export default function PiezaScreen() {
               <li><b>Acercar</b> la ruedita del mouse</li>
               <li><b>Mover</b> arrastrá con el botón derecho</li>
               <li><b>Centrar</b> doble clic sobre la pieza</li>
+              <li><b>Elegir</b> clic en una parte para ver qué es</li>
             </ul>
           )}
           <p>Largo × ancho × alto en milímetros, de las partes que estén a la vista.</p>
@@ -216,7 +262,26 @@ export default function PiezaScreen() {
       )}
 
       <div className="pieza-dock">
-        {pista && !modo && <div className="pieza-pista">{tactil() ? "Un dedo gira · dos dedos acercan y mueven" : "Arrastrá para girar · ruedita para acercar"}</div>}
+        {pista && !modo && !parteElegida && <div className="pieza-pista">{tactil() ? "Un dedo gira · dos dedos acercan · tocá una parte" : "Arrastrá para girar · ruedita para acercar · clic en una parte"}</div>}
+        {parteElegida && modo !== "medir" && (
+          <div className="pieza-contexto pieza-elegida" aria-live="polite">
+            <div className="pieza-elegida-nombre">
+              <span className="pieza-muestra" style={{ background: parteElegida.color, opacity: parteElegida.opacidad != null ? 0.7 : 1 }} />
+              <div>
+                {parteElegida.grupo && <div className="pieza-eyebrow">{parteElegida.grupo}</div>}
+                <b>{parteElegida.nombre}</b>
+              </div>
+              <button type="button" className="ui-btn ui-btn-icono ui-btn-fantasma pieza-chico" aria-label="Soltar la parte" onClick={() => setElegida(null)}><X size={16} /></button>
+            </div>
+            <div className="pieza-elegida-acciones">
+              <button type="button" className="ui-btn pieza-chico" onClick={() => encuadrar(parteElegida.id)}><Crosshair size={15} /> Encuadrar</button>
+              {sola
+                ? <button type="button" className="ui-btn pieza-chico" onClick={verTodas}><Layers size={15} /> Ver todas</button>
+                : <button type="button" className="ui-btn pieza-chico" onClick={() => verSola(parteElegida.id)}><Eye size={15} /> Ver sola</button>}
+              <button type="button" className="ui-btn pieza-chico" disabled={sola} onClick={() => ocultar(parteElegida.id)}><EyeOff size={15} /> Ocultar</button>
+            </div>
+          </div>
+        )}
         {modo === "medir" && (
           <div className="pieza-contexto" aria-live="polite">
             {puntos.length < 2 ? (
@@ -249,7 +314,7 @@ export default function PiezaScreen() {
           <button type="button" className="ui-btn" onClick={() => setHoja(true)}><Layers size={16} /> Partes</button>
           <button type="button" className={`ui-btn${modo === "medir" ? " ui-btn-suave" : ""}`} aria-pressed={modo === "medir"} onClick={() => cambiarModo("medir")}><Ruler size={16} /> Medir</button>
           <button type="button" className={`ui-btn${modo === "corte" ? " ui-btn-suave" : ""}`} aria-pressed={modo === "corte"} onClick={() => cambiarModo("corte")}><Scissors size={16} /> Corte</button>
-          <button type="button" className="ui-btn ui-btn-icono" aria-label="Volver a la vista inicial" onClick={() => { setModo(null); setPuntos([]); ir("tres"); }}><RotateCcw size={16} /></button>
+          <button type="button" className="ui-btn ui-btn-icono" aria-label="Volver a la vista inicial" onClick={() => { setModo(null); setPuntos([]); setElegida(null); ir("tres"); }}><RotateCcw size={16} /></button>
         </div>
       </div>
 
@@ -264,13 +329,30 @@ export default function PiezaScreen() {
               <button type="button" className="ui-btn ui-btn-icono ui-btn-fantasma" aria-label="Cerrar" onClick={() => setHoja(false)}><X size={18} /></button>
             </div>
             <div className="pieza-lista">
-              {partes.map(p => (
-                <button key={p.id} type="button" role="switch" aria-checked={visibles.has(p.id)} className="pieza-parte" onClick={() => alternar(p.id)}>
-                  <span className="pieza-muestra" style={{ background: p.color, opacity: p.opacidad != null ? 0.7 : 1 }} />
-                  <span className="pieza-parte-nombre">{p.nombre}</span>
-                  <span className="pieza-interruptor" aria-hidden="true"><i /></span>
-                </button>
-              ))}
+              {grupos.map(g => {
+                const prendidas = g.partes.filter(p => visibles.has(p.id)).length;
+                return (
+                  <section key={g.nombre} className="pieza-grupo">
+                    {g.nombre && (
+                      <button type="button" role="switch" aria-checked={prendidas === g.partes.length} className="pieza-grupo-cabeza" onClick={() => alternarGrupo(g)}>
+                        <span className="pieza-grupo-nombre">{g.nombre}</span>
+                        <span className="pieza-num pieza-grupo-cuenta">{prendidas} de {g.partes.length}</span>
+                        <span className="pieza-interruptor" aria-hidden="true"><i /></span>
+                      </button>
+                    )}
+                    {g.partes.map(p => (
+                      <div key={p.id} className={`pieza-fila${elegida === p.id ? " is-elegida" : ""}`}>
+                        <button type="button" role="switch" aria-checked={visibles.has(p.id)} className="pieza-parte" onClick={() => alternar(p.id)}>
+                          <span className="pieza-muestra" style={{ background: p.color, opacity: p.opacidad != null ? 0.7 : 1 }} />
+                          <span className="pieza-parte-nombre">{p.nombre}</span>
+                          <span className="pieza-interruptor" aria-hidden="true"><i /></span>
+                        </button>
+                        <button type="button" className="ui-btn ui-btn-icono ui-btn-fantasma" aria-label={`Ir a ${p.nombre}`} title="Ir a la parte" onClick={() => irAParte(p.id)}><Crosshair size={16} /></button>
+                      </div>
+                    ))}
+                  </section>
+                );
+              })}
             </div>
             <button type="button" className="ui-btn" style={{ width: "100%" }} onClick={() => setVisibles(new Set(partes.map(p => p.id)))}>Mostrar todas</button>
           </div>
@@ -354,6 +436,12 @@ const CSS = `
   }
   .pieza-root .pieza-contexto b { color: var(--text); font-size: 15px; }
   .pieza-root .pieza-chico { min-height: 36px; }
+  .pieza-root .pieza-elegida { display: grid; justify-content: stretch; align-items: stretch; gap: 8px; padding: 10px 10px 10px 14px; }
+  .pieza-root .pieza-elegida-nombre { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .pieza-root .pieza-elegida-nombre > div { flex: 1; min-width: 0; }
+  .pieza-root .pieza-elegida-nombre b { display: block; margin-top: 1px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pieza-root .pieza-elegida-acciones { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .pieza-root .pieza-elegida-acciones .ui-btn { padding: 0 8px; font-size: 13px; gap: 6px; }
   .pieza-root .pieza-corte { flex-wrap: wrap; padding: 8px 12px 10px; }
   .pieza-root .pieza-corte input[type="range"] { flex: 1 1 100%; order: 3; accent-color: var(--cyan); height: 30px; margin: 0; }
   .pieza-root .pieza-donde { font-size: 12px; color: var(--muted); }
@@ -418,7 +506,22 @@ const CSS = `
   .pieza-root .pieza-hoja-cabeza { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
   .pieza-root .pieza-hoja-titulo { margin-top: 3px; font-size: 18px; font-weight: 650; }
   .pieza-root .pieza-lista { display: grid; gap: 4px; margin-bottom: 12px; }
+  .pieza-root .pieza-grupo { display: grid; gap: 2px; }
+  .pieza-root .pieza-grupo + .pieza-grupo { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+  .pieza-root .pieza-grupo-cabeza {
+    display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px;
+    border: 0; border-radius: 12px; background: transparent; color: var(--text); font: inherit; text-align: left;
+  }
+  .pieza-root .pieza-grupo-cabeza:hover { background: var(--panel); }
+  .pieza-root .pieza-grupo-nombre { flex: 1; font-size: 11.5px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .pieza-root .pieza-grupo-cuenta { font-size: 11.5px; color: var(--dim); }
+  .pieza-root .pieza-grupo-cabeza[aria-checked="true"] .pieza-interruptor { background: var(--blue-soft); border-color: var(--blue-border); }
+  .pieza-root .pieza-grupo-cabeza[aria-checked="true"] .pieza-interruptor i { transform: translateX(16px); background: var(--blue); }
+  .pieza-root .pieza-fila { display: flex; align-items: center; gap: 2px; border-radius: 12px; }
+  .pieza-root .pieza-fila.is-elegida { background: var(--cyan-soft, var(--panel)); }
+  .pieza-root .pieza-fila .ui-btn-icono { flex: 0 0 auto; }
   .pieza-root .pieza-parte {
+    flex: 1; min-width: 0;
     display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 0 12px;
     border: 1px solid transparent; border-radius: 12px; background: transparent; color: var(--text);
     font: inherit; font-size: 15px; text-align: left;

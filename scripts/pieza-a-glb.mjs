@@ -33,7 +33,9 @@ const TN = n => { const l = Math.hypot(n[0], n[1], n[2]) || 1; return [n[0] / l,
 // Cada parte toma las capas cuya ruta completa coincide con "capas". Con
 // "grabados" (un color), las superficies sin espesor de esas capas (los
 // rótulos que la CNC graba en las costillas) van aparte, como parte@grabado,
-// para dibujarlas encima de la cara donde están.
+// para dibujarlas encima de la cara donde están. "grupo" junta partes en la
+// lista del visor (consola, mástil…); "aristas": false las saca donde sólo
+// ensucian (personas, equipos con mucho detalle); "tope", triángulos máximos.
 const malla = () => ({ pos: [], nor: [], idx: [] });
 const partes = config.partes.map(p => ({ ...p, re: new RegExp(p.capas, "i"), sup: malla(), gra: malla(), lin: [] }));
 const plana = b => Math.min(b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]) < 0.5;
@@ -155,7 +157,7 @@ for (const p of partes) for (let i = 0; i < objs.count; i++) {
       nuevas++;
     }
   }
-  if (!grabado && nuevas) agregarAristas(brep, p.lin);
+  if (!grabado && nuevas && p.aristas !== false) agregarAristas(brep, p.lin);
 }
 if (repetidas) console.error(`${repetidas} caras repetidas en otra parte (quedó la primera)`);
 if (sinMalla) console.error(`ojo: ${sinMalla} caras sin malla de render (guardar el .3dm con mallas)`);
@@ -189,7 +191,7 @@ for (const p of partes) {
 escena.setExtras({
   pieza: {
     titulo: config.titulo, modelo: config.modelo, codigo: config.codigo,
-    partes: partes.filter(p => p.sup.idx.length).map(({ id, nombre, color, opacidad, metal, grabados, visible = true }) => ({ id, nombre, color, opacidad, metal, grabados, visible })),
+    partes: partes.filter(p => p.sup.idx.length).map(({ id, nombre, grupo, color, opacidad, metal, grabados, visible = true }) => ({ id, nombre, grupo, color, opacidad, metal, grabados, visible })),
   },
 });
 

@@ -90,6 +90,7 @@ export async function leerPieza(buffer) {
       // Las aristas no se tocan: medir y centrar van a las superficies.
       if (o.isLineSegments) { o.material = materialArista(p); o.raycast = () => {}; }
       else if (o.isMesh) {
+        o.userData.parteId = p.id;
         o.material = tipo === "grabado" ? materialGrabado(p) : materialSuperficie(p, p.orden);
         o.castShadow = o.receiveShadow = true;
         p.mallas.push(o);
@@ -102,6 +103,35 @@ export async function leerPieza(buffer) {
   raiz.position.set(-centro.x, -caja.min.y, -centro.z);
   raiz.updateMatrixWorld(true);
   return { meta, raiz, partes: partes.filter(p => p.objetos.length) };
+}
+
+/* La parte elegida se tiñe con el color de la marca, sin perder del todo el
+   suyo (sobre el blanco del gel coat un brillo solo no se nota). */
+const TINTE = new THREE.Color("#2fa8cf"), NADA = new THREE.Color(0, 0, 0);
+export function resaltar(partes, id) {
+  partes.forEach(p => p.mallas.forEach(m => {
+    const mat = m.material;
+    if (!mat?.emissive) return;
+    mat.userData.color ??= mat.color.clone();
+    const si = p.id === id;
+    mat.color.copy(mat.userData.color);
+    if (si) mat.color.lerp(TINTE, 0.55);
+    mat.emissive.copy(si ? TINTE : NADA);
+    mat.emissiveIntensity = si ? 0.18 : 1;
+  }));
+}
+
+/* Partes en el orden de la lista, juntas por grupo (las piezas viejas no
+   traen grupo: quedan en uno solo, sin título). */
+export function porGrupo(partes) {
+  const grupos = [];
+  partes.forEach(p => {
+    const nombre = p.grupo || "";
+    let g = grupos.find(x => x.nombre === nombre);
+    if (!g) grupos.push(g = { nombre, partes: [] });
+    g.partes.push(p);
+  });
+  return grupos;
 }
 
 /* Caja de las partes a la vista (en el mundo). */

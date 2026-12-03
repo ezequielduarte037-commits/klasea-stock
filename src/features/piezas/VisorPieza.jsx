@@ -2,8 +2,8 @@
    Visor de piezas · la escena
    La pieza apoyada en un piso con su sombra y una grilla de medio
    metro, con la cámara que gira, acerca y se mueve con los dedos.
-   Vistas rápidas, medir entre dos puntos y un corte que dibuja el
-   perfil de la pieza.
+   Vistas rápidas, medir entre dos puntos, un corte que dibuja el
+   perfil de la pieza y tocar una parte para elegirla.
 ═══════════════════════════════════════════════════════════════ */
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
@@ -11,7 +11,7 @@ import { Grid, Html, Line, OrbitControls } from "@react-three/drei";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import * as THREE from "three";
 import { leerMovimientoReducido } from "@/components/ui/useReducedMotion";
-import { cajaDe, perfilDelCorte, mm } from "./pieza";
+import { cajaDe, perfilDelCorte, mm, resaltar } from "./pieza";
 
 // Hacia dónde queda la cámara en cada vista, mirando al centro de la pieza.
 const VISTAS = {
@@ -36,13 +36,14 @@ function planoDelCorte(caja, { eje, t }) {
 // Parte de la pantalla que dejan libre el encabezado y los controles.
 const UTIL_ALTO = 0.64, UTIL_ANCHO = 0.9;
 
-/* Cámara y objetivo para ver toda la caja desde una vista: la distancia a la
+/* Cámara y objetivo para ver toda la caja desde una vista (o desde una
+   dirección dada, para encuadrar una parte sin girar): la distancia a la
    que entran sus ocho esquinas. Desde arriba o desde abajo, la pieza a lo
    largo de la pantalla: con el celular parado la proa va arriba; apaisado, a
    la izquierda. */
-function encuadre(camara, aspecto, caja, vista) {
+function encuadre(camara, aspecto, caja, vista, direccion) {
   const objetivo = caja.getCenter(new THREE.Vector3());
-  const dir = new THREE.Vector3(...VISTAS[vista]);
+  const dir = direccion ? direccion.clone() : new THREE.Vector3(...VISTAS[vista]);
   if (vista === "arriba" || vista === "abajo") {
     const parado = aspecto < 1;
     dir.add(parado ? new THREE.Vector3(vista === "arriba" ? -0.004 : 0.004, 0, 0) : new THREE.Vector3(0, 0, -0.004));
@@ -77,13 +78,17 @@ function Ambiente() {
   return null;
 }
 
-export default function VisorPieza({ pieza, visibles, pedido, modo, corte, puntos, onPunto }) {
+export default function VisorPieza({ pieza, visibles, pedido, modo, corte, puntos, onPunto, elegida, onElegir }) {
   const camera = useThree(st => st.camera);
   const get = useThree(st => st.get);
   const invalidate = useThree(st => st.invalidate);
   const controles = useRef(null);
   const animacion = useRef(null);
   const toque = useRef(null);
+  // Hasta que la persona agarra la pieza, el encuadre inicial sigue al tamaño
+  // del lienzo (al abrir con el panel todavía sin medir, o al girar el celular).
+  const agarrada = useRef(false);
+  const tam = useThree(st => st.size);
   const cajaTotal = useMemo(() => cajaDe(pieza.partes, new Set(pieza.partes.map(p => p.id))), [pieza]);
   const caja = useMemo(() => {
     const c = cajaDe(pieza.partes, visibles);
@@ -104,6 +109,12 @@ export default function VisorPieza({ pieza, visibles, pedido, modo, corte, punto
     redibujar();
   }, [pieza, visibles, redibujar]);
 
+  // La parte elegida, teñida.
+  useEffect(() => {
+    resaltar(pieza.partes, elegida);
+    invalidate();
+  }, [pieza, elegida, invalidate]);
+
   // Corte: todas las superficies lo respetan (la grilla y el piso no).
   const plano = useMemo(() => (modo === "corte" ? planoDelCorte(caja, corte) : null), [modo, caja, corte]);
   useEffect(() => {
@@ -123,12 +134,20 @@ export default function VisorPieza({ pieza, visibles, pedido, modo, corte, punto
   // está a la vista, pero prender o apagar una parte no mueve la cámara.
   const cajaVista = useRef(caja);
   useEffect(() => { cajaVista.current = caja; }, [caja]);
+  const pedidoVisto = useRef(null);
   useEffect(() => {
     const c = controles.current;
-    if (!c || !pedido) return;
+    if (!c || !pedido || !tam.width || !tam.height) return;
+    const otroTam = pedidoVisto.current === pedido;
+    pedidoVisto.current = pedido;
+    if (otroTam && (pedido.n > 0 || agarrada.current)) return;
     // El tamaño del lienzo del momento (al rotar el celular no se reencuadra solo).
     const { width, height } = get().size;
-    const destino = encuadre(camera, width / Math.max(1, height), cajaVista.current, pedido.vista);
+    // Encuadrar una parte: su caja, mirada desde donde está la cámara.
+    const cajaParte = pedido.parte ? cajaDe(pieza.partes, new Set([pedido.parte])) : null;
+    const destino = cajaParte && !cajaParte.isEmpty()
+      ? encuadre(camera, width / Math.max(1, height), cajaParte, null, camera.position.clone().sub(c.target).normalize())
+      : encuadre(camera, width / Math.max(1, height), cajaVista.current, pedido.vista || "tres");
     const desde = new THREE.Spherical().setFromVector3(camera.position.clone().sub(c.target));
     let dTheta = destino.esfera.theta - desde.theta;
     dTheta = Math.atan2(Math.sin(dTheta), Math.cos(dTheta));
@@ -143,13 +162,16 @@ export default function VisorPieza({ pieza, visibles, pedido, modo, corte, punto
     c.update();
     animacion.current = { inicio: performance.now(), desde, dTheta, hasta: destino.esfera, objetivo0: c.target.clone(), objetivo1: destino.objetivo };
     invalidate();
-  }, [pedido, camera, get, invalidate]);
+  }, [pedido, pieza, camera, get, invalidate, tam.width, tam.height]);
 
   useEffect(() => {
     const c = controles.current;
     if (!c) return undefined;
     // Si la persona agarra la pieza, la vista que estaba viajando se corta ahí.
-    const cortar = () => { if (animacion.current) { animacion.current = null; c.enableDamping = true; } };
+    const cortar = () => {
+      agarrada.current = true;
+      if (animacion.current) { animacion.current = null; c.enableDamping = true; }
+    };
     c.addEventListener("start", cortar);
     return () => c.removeEventListener("start", cortar);
   }, []);
@@ -180,7 +202,8 @@ export default function VisorPieza({ pieza, visibles, pedido, modo, corte, punto
     if (k === 1) { animacion.current = null; c.enableDamping = true; } else otroCuadro();
   });
 
-  // Un toque mide (en modo medir); dos toques seguidos centran la cámara ahí.
+  // Un toque mide (en modo medir) o elige la parte; dos toques seguidos
+  // centran la cámara ahí.
   function tocar(e) {
     if (e.delta > 8) return;
     const hit = e.intersections.find(i => visible(i.object));
@@ -190,6 +213,7 @@ export default function VisorPieza({ pieza, visibles, pedido, modo, corte, punto
     const doble = ultimo && ahora - ultimo.t < 320 && hit.point.distanceTo(ultimo.p) < radio * 0.05;
     toque.current = doble ? null : { t: ahora, p: hit.point.clone() };
     if (modo === "medir" && !doble) { onPunto(hit.point.clone()); return; }
+    if (modo !== "medir" && hit.object.userData.parteId) onElegir(hit.object.userData.parteId);
     if (!doble) return;
     const c = controles.current;
     const desde = new THREE.Spherical().setFromVector3(camera.position.clone().sub(c.target));
@@ -233,9 +257,10 @@ export default function VisorPieza({ pieza, visibles, pedido, modo, corte, punto
           </Html>
         </>
       )}
-      {/* Con el celular parado la pieza entera queda a casi 7 radios. */}
+      {/* Con el celular parado la pieza entera queda a casi 7 radios; de cerca
+          se llega a los equipos chicos de una consola. */}
       <OrbitControls ref={controles} makeDefault enableDamping dampingFactor={0.09}
-        minDistance={r * 0.08} maxDistance={r * 14} />
+        minDistance={r * 0.02} maxDistance={r * 14} />
     </>
   );
 }
