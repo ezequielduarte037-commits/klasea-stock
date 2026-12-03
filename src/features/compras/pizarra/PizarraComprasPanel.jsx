@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useNavigate } from "react-router-dom";
 import {
-  ArrowDown, ArrowUp, Check, CheckCheck, Copy, LoaderCircle, Plus, Printer, RotateCcw, Settings2, Tag as TagIcon, Trash2, Truck, X,
+  ArrowDown, ArrowUp, Check, CheckCheck, Copy, ListChecks, LoaderCircle, Plus, Printer, RotateCcw, Settings2, Tag as TagIcon, Trash2, Truck, X,
 } from "lucide-react";
 import { supabase } from "@/supabaseClient";
 import { useToast } from "@/components/ui/Toast";
@@ -43,6 +44,7 @@ export default function PizarraComprasPanel({ profile }) {
   const toast = useToast();
   const confirm = useConfirm();
   const canalId = useId();
+  const navigate = useNavigate();
   const puedeEditar = !!profile?.is_admin || ["admin", "compras", "oficina"].includes(profile?.role);
 
   const [datos, setDatos] = useState(null);
@@ -237,6 +239,16 @@ export default function PizarraComprasPanel({ profile }) {
       .catch(() => toast.error("No se pudo copiar."));
   }
 
+  // La lista del barco (Materiales) filtrada por el proveedor o rubro y con lo
+  // pendiente ya tildado, lista para pedir a Compras o cambiar de estado.
+  function abrirLista(obra, columna, lista) {
+    const linea = lista[0]?.linea || obra.linea;
+    const ids = [...new Set(lista.flatMap((x) => [x.filaId, x.material_id]).filter(Boolean))];
+    navigate(`/materiales?linea=${encodeURIComponent(linea)}&obra=${encodeURIComponent(obra.id)}`, {
+      state: { focoPizarra: { obraId: obra.id, tipo: columna.tipo, nombre: columna.nombre, ids } },
+    });
+  }
+
   function abrirDetalle(e, obra, columna) {
     setFila(null);
     setDetalle({ obraId: obra.id, columnaId: columna.id, rect: e.currentTarget.getBoundingClientRect() });
@@ -346,6 +358,7 @@ export default function PizarraComprasPanel({ profile }) {
           rect={det.rect}
           editable={puedeEditar}
           onEstado={(cambios) => cambiarEstado(det.obra.id, det.columna.id, cambios)}
+          onAbrirLista={(lista) => abrirLista(det.obra, det.columna, lista)}
           onCopiar={(lista) => copiar(textoPedido(det.columna.nombre, det.obra.codigo, lista), `Pedido de la ${det.obra.codigo} copiado (${lista.length} renglones).`)}
           onCerrar={() => setDetalle(null)}
         />
@@ -557,7 +570,7 @@ function useUbicar(rect, ancho, onCerrar) {
   return { ref, style: pos ? { left: pos.left, top: pos.top, width: ancho } : { left: -9999, top: 0, width: ancho, visibility: "hidden" } };
 }
 
-function Detalle({ obra, columna, c, items, rect, editable, onEstado, onCopiar, onCerrar }) {
+function Detalle({ obra, columna, c, items, rect, editable, onEstado, onAbrirLista, onCopiar, onCerrar }) {
   const { ref, style } = useUbicar(rect, 340, onCerrar);
   const notaGuardada = c.estado?.nota || "";
   const [nota, setNota] = useState(notaGuardada);
@@ -644,6 +657,9 @@ function Detalle({ obra, columna, c, items, rect, editable, onEstado, onCopiar, 
                 <span><b className="mono">{items.length}</b> {items.length === 1 ? "renglón pendiente" : "renglones pendientes"} en la lista</span>
                 <button type="button" className="ui-btn ui-btn-suave chico" onClick={() => onCopiar(items)}><Copy size={12} /> Copiar</button>
               </div>
+              <button type="button" className="ui-btn ui-btn-primario pz-pop-lista" onClick={() => onAbrirLista(items)}>
+                <ListChecks size={14} /> Abrir la lista de la {obra.codigo} con estos {items.length} tildados
+              </button>
               <ul>
                 {visibles.map((x) => (
                   <li key={`${x.filaId}|${x.material_id}`}>

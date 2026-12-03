@@ -4133,7 +4133,7 @@ function snapshotLockReason(row = {}) {
   return "";
 }
 
-export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categorias, materiales, proveedores = [], opciones = [], ums = [], onChanged, onBack, detalleId, onAbrirDetalle, onCerrarDetalle, soloPedirACompras = false, soloLectura = false, verPrecios = true, volverLabel = "", sedeUsuario = "" }) {
+export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categorias, materiales, proveedores = [], opciones = [], ums = [], onChanged, onBack, detalleId, onAbrirDetalle, onCerrarDetalle, soloPedirACompras = false, soloLectura = false, verPrecios = true, volverLabel = "", sedeUsuario = "", foco = null }) {
   // soloLectura: la consulta de pañol (soloConsultaListasObra). Se ve la misma
   // lista que arman Compras y Técnica, con los mismos estados y cantidades,
   // pero sin pedir, tildar, editar ni cambiar estados. verPrecios sigue a
@@ -4152,8 +4152,10 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
   }, [isMobile]);
   const [q, setQ] = useState("");
   const deferredQ = useDeferredValue(q);
-  const [proveedorFilter, setProveedorFilter] = useState("");
-  const [rubroFilter, setRubroFilter] = useState("");
+  // foco: se llega desde la Pizarra de Compras con un proveedor o rubro y los
+  // renglones que faltan pedir; se filtra por eso y quedan tildados.
+  const [proveedorFilter, setProveedorFilter] = useState(() => (foco?.tipo === "proveedor" ? foco.nombre || "" : ""));
+  const [rubroFilter, setRubroFilter] = useState(() => (foco?.tipo === "rubro" ? foco.nombre || "" : ""));
   const [tipoFilter, setTipoFilter] = useState("todos");
   // Conjunto de etiquetas de estado elegidas en el filtro de la columna.
   // Vacío = todas, como una planilla sin filtro puesto.
@@ -4181,6 +4183,8 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [snapshot, setSnapshot] = useState([]);
   const [snapshotBusy, setSnapshotBusy] = useState(false);
+  const [snapshotListo, setSnapshotListo] = useState(false);
+  const focoAplicadoRef = useRef(false);
   const [stockLibreMap, setStockLibreMap] = useState(() => new Map());
   const [stockLibreLoading, setStockLibreLoading] = useState(false);
   const [actionBusy, setActionBusy] = useState("");
@@ -4220,9 +4224,10 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
     const request = ++snapshotRequestRef.current;
     try {
       const saved = await fetchObraMaterialSnapshot(obra?.id, { throwOnError: true });
-      if (request === snapshotRequestRef.current) setSnapshot(saved);
+      if (request === snapshotRequestRef.current) { setSnapshot(saved); setSnapshotListo(true); }
     } catch {
       // Una lectura fallida deja disponible la última lista cargada.
+      setSnapshotListo(true);
     }
   }, [obra?.id]);
   useEffect(() => { cargarSnapshot(); }, [cargarSnapshot]);
@@ -4654,6 +4659,28 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
         };
       });
   }, [rows, deferredQ, proveedorFilter, rubroFilter, tipoFilter, etapaFilter, etapasDeRow, stockLibreDeFila]);
+
+  // Desde la pizarra: tildar los renglones pendientes de ese proveedor o rubro
+  // una sola vez, cuando la lista ya tiene los estados del barco. Si alguno no
+  // pasa el filtro (proveedor escrito distinto), se saca el filtro para que se vea.
+  useEffect(() => {
+    if (!foco || focoAplicadoRef.current || !snapshotListo || !rows.length) return;
+    focoAplicadoRef.current = true;
+    const ids = new Set((foco.ids || []).map(String));
+    const tildar = rows.filter((row) => (
+      [row.id, row.materialId, row.requisitoMaterialId, row.productoMaterialId].some((id) => id && ids.has(String(id)))
+      && estadoObraForRow(row) === "pendiente"
+    ));
+    const fuera = tildar.some((row) => (
+      (foco.tipo === "proveedor" && !coincideProveedor(row.proveedor, foco.nombre))
+      || (foco.tipo === "rubro" && rubroDeFila(row) !== foco.nombre)
+    ));
+    if (fuera || !tildar.length) { setProveedorFilter(""); setRubroFilter(""); }
+    setSelected(new Set(tildar.map((row) => row.id)));
+    setFlowMsg(tildar.length
+      ? { type: "ok", text: `Desde la pizarra: ${tildar.length} ${tildar.length === 1 ? "renglón pendiente" : "renglones pendientes"} de ${foco.nombre} tildados.` }
+      : { type: "ok", text: `Desde la pizarra: no queda nada pendiente de ${foco.nombre} en este barco.` });
+  }, [foco, snapshotListo, rows]);
 
   // Las opciones del filtro de la columna Estado: las etiquetas que la columna
   // muestra de verdad, con su cuenta, en el orden del recorrido del material.
@@ -9044,6 +9071,7 @@ function LineasTab({ lineas, obras, categorias, materiales, proveedores, opcione
         onAbrirDetalle={(id) => navegarAlNivel("item", id, !!detalleId)}
         onCerrarDetalle={() => volverDelNivel("item")}
         soloPedirACompras={soloPedirACompras}
+        foco={String(location.state?.focoPizarra?.obraId || "") === String(selObra.id) ? location.state.focoPizarra : null}
       />
       </div>
     );

@@ -161,6 +161,7 @@ export const CSS_PIZARRA = `
 .pz-pop-items { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border); }
 .pz-pop-items-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); }
 .pz-pop-items-cab b { color: var(--cyan); }
+.pz-pop-lista { width: 100%; justify-content: center; min-height: 38px; }
 .pz-pop-items ul { list-style: none; margin: 0; padding: 0; display: grid; }
 .pz-pop-items li { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
 .pz-pop-items li:last-child { border-bottom: 0; }

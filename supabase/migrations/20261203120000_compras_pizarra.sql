@@ -76,19 +76,20 @@ end $$;
 
 -- Columnas de partida: los rubros del calendario de Compras (sin laminación ni
 -- maderas, que van por su circuito) y los dos proveedores con semana propia,
--- ordenados de lo que se pide antes a lo que se pide después.
+-- ordenados de lo que se pide antes a lo que se pide después. Mecánica a −10
+-- (va a Tornería) y Herrería a −6, como pidió Ezequiel el mismo día.
 insert into public.compras_pizarra_columnas (nombre, corto, tipo, orden)
 select v.nombre, v.corto, v.tipo, v.orden
 from (values
   ('Vidrios', 'Vidrios', 'rubro', 1),
-  ('Trimer', 'Trimer', 'proveedor', 2),
-  ('Mecánica', 'Mecánica', 'rubro', 3),
-  ('Electricidad', 'Electricidad', 'rubro', 4),
-  ('Fijaciones', 'Fijaciones', 'rubro', 5),
-  ('Baron', 'Baron', 'proveedor', 6),
-  ('Broncería', 'Broncería', 'rubro', 7),
-  ('Sanitarios', 'Sanitarios', 'rubro', 8),
-  ('Herrería', 'Herrería', 'rubro', 9),
+  ('Trimer', 'Trimer', 'proveedor', 4),
+  ('Mecánica', 'Mecánica', 'rubro', 2),
+  ('Electricidad', 'Electricidad', 'rubro', 5),
+  ('Fijaciones', 'Fijaciones', 'rubro', 6),
+  ('Baron', 'Baron', 'proveedor', 7),
+  ('Broncería', 'Broncería', 'rubro', 8),
+  ('Sanitarios', 'Sanitarios', 'rubro', 9),
+  ('Herrería', 'Herrería', 'rubro', 3),
   ('Carpintería y alistamiento', 'Carpintería', 'rubro', 10),
   ('Herrajes', 'Herrajes', 'rubro', 11),
   ('Electrónica', 'Electrónica', 'rubro', 12),
@@ -101,9 +102,9 @@ insert into public.compras_pizarra_semanas (columna_id, linea, semana)
 select c.id, '*', v.semana
 from public.compras_pizarra_columnas c
 join (values
-  ('Vidrios', -13), ('Trimer', -4), ('Mecánica', -3), ('Electricidad', -1),
+  ('Vidrios', -13), ('Trimer', -4), ('Mecánica', -10), ('Electricidad', -1),
   ('Fijaciones', -1), ('Baron', 0), ('Broncería', 0), ('Sanitarios', 0),
-  ('Herrería', 0), ('Carpintería y alistamiento', 4), ('Herrajes', 4),
+  ('Herrería', -6), ('Carpintería y alistamiento', 4), ('Herrajes', 4),
   ('Electrónica', 5), ('Griferías', 5), ('Electrodomésticos', 6)
 ) as v(nombre, semana) on v.nombre = c.nombre
 on conflict (columna_id, linea) do nothing;
