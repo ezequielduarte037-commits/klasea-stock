@@ -1,0 +1,259 @@
+{
+ "titulo": "Molde del casco",
+ "modelo": "K48",
+ "codigo": "SYD-41-301 · R3 · CNC",
+ "partes": [
+  {
+   "id": "proa",
+   "grupo": "Secciones",
+   "nombre": "Proa (bow)",
+   "capas": "^HULL MOULD-jt::001-SECTIONS::Bow$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-0",
+   "grupo": "Secciones",
+   "nombre": "ST 0",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 0$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-1",
+   "grupo": "Secciones",
+   "nombre": "ST 1",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 1$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-2",
+   "grupo": "Secciones",
+   "nombre": "ST 2",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 2$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-3",
+   "grupo": "Secciones",
+   "nombre": "ST 3",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 3$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-4",
+   "grupo": "Secciones",
+   "nombre": "ST 4",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 4$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-5",
+   "grupo": "Secciones",
+   "nombre": "ST 5",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 5$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-6",
+   "grupo": "Secciones",
+   "nombre": "ST 6",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 6$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-7",
+   "grupo": "Secciones",
+   "nombre": "ST 7",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 7$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-8",
+   "grupo": "Secciones",
+   "nombre": "ST 8",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 8$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-9",
+   "grupo": "Secciones",
+   "nombre": "ST 9",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 9$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-10",
+   "grupo": "Secciones",
+   "nombre": "ST 10",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 10$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-11",
+   "grupo": "Secciones",
+   "nombre": "ST 11",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 11$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-12",
+   "grupo": "Secciones",
+   "nombre": "ST 12",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 12$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-13",
+   "grupo": "Secciones",
+   "nombre": "ST 13",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 13$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-14",
+   "grupo": "Secciones",
+   "nombre": "ST 14",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 14$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-15",
+   "grupo": "Secciones",
+   "nombre": "ST 15",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 15$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-16",
+   "grupo": "Secciones",
+   "nombre": "ST 16",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 16$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-17",
+   "grupo": "Secciones",
+   "nombre": "ST 17",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 17$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-18",
+   "grupo": "Secciones",
+   "nombre": "ST 18",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 18$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-19",
+   "grupo": "Secciones",
+   "nombre": "ST 19",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 19$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-20",
+   "grupo": "Secciones",
+   "nombre": "ST 20",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 20$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-21",
+   "grupo": "Secciones",
+   "nombre": "ST 21",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 21$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-22",
+   "grupo": "Secciones",
+   "nombre": "ST 22",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 22$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "st-23",
+   "grupo": "Secciones",
+   "nombre": "ST 23",
+   "capas": "^HULL MOULD CNC::001-SECTIONS::ST 23$",
+   "color": "#b69b7d"
+  },
+  {
+   "id": "longs",
+   "grupo": "Molde",
+   "nombre": "Longitudinales",
+   "capas": "^HULL MOULD CNC::002-LONGs$",
+   "color": "#a1876a"
+  },
+  {
+   "id": "stringers",
+   "grupo": "Molde",
+   "nombre": "Stringers",
+   "capas": "^HULL MOULD CNC::Stringers$",
+   "color": "#8d7356"
+  },
+  {
+   "id": "wl",
+   "grupo": "Molde",
+   "nombre": "Líneas de agua (WL)",
+   "capas": "^HULL MOULD CNC::003-WL$",
+   "color": "#c4ae92"
+  },
+  {
+   "id": "superficie-molde",
+   "grupo": "Molde",
+   "nombre": "Superficie del molde (offset 15 mm)",
+   "capas": "^HULL MOULD CNC::Offset-15mm-Surface mould$",
+   "color": "#e9e7e1",
+   "opacidad": 0.35
+  },
+  {
+   "id": "splits",
+   "grupo": "Molde",
+   "nombre": "Cortes y encastres",
+   "capas": "^HULL MOULD CNC::000-Splits::Splits and slots$",
+   "color": "#7d8794",
+   "visible": false
+  },
+  {
+   "id": "limites",
+   "grupo": "Molde",
+   "nombre": "Límites",
+   "capas": "^HULL MOULD CNC::000-Splits::Limits$",
+   "color": "#5f6a76",
+   "visible": false
+  },
+  {
+   "id": "placas",
+   "grupo": "Molde",
+   "nombre": "Placas",
+   "capas": "^HULL MOULD CNC::004-Plate$",
+   "color": "#9aa3ad",
+   "visible": false
+  },
+  {
+   "id": "casco",
+   "grupo": "Casco",
+   "nombre": "Casco",
+   "capas": "^HULL CNC R1::HULL$",
+   "color": "#f2f1ec",
+   "visible": false
+  },
+  {
+   "id": "fondo",
+   "grupo": "Casco",
+   "nombre": "Fondo",
+   "capas": "^HULL CNC R1::HULL BOTTOM K53$",
+   "color": "#5d6670",
+   "visible": false
+  },
+  {
+   "id": "balcon",
+   "grupo": "Casco",
+   "nombre": "Balcón (cerrado)",
+   "capas": "^HULL CNC R1::HULL::BALCON V3::CLOSED$",
+   "color": "#dcdcd6",
+   "visible": false
+  }
+ ]
+}

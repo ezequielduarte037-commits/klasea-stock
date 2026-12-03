@@ -109,11 +109,11 @@ export default function VisorPieza({ pieza, visibles, pedido, modo, corte, punto
     redibujar();
   }, [pieza, visibles, redibujar]);
 
-  // La parte elegida, teñida.
+  // La parte elegida, teñida; el resto, translúcido (y sin sombra).
   useEffect(() => {
     resaltar(pieza.partes, elegida);
-    invalidate();
-  }, [pieza, elegida, invalidate]);
+    redibujar();
+  }, [pieza, elegida, redibujar]);
 
   // Corte: todas las superficies lo respetan (la grilla y el piso no).
   const plano = useMemo(() => (modo === "corte" ? planoDelCorte(caja, corte) : null), [modo, caja, corte]);
@@ -213,7 +213,13 @@ export default function VisorPieza({ pieza, visibles, pedido, modo, corte, punto
     const doble = ultimo && ahora - ultimo.t < 320 && hit.point.distanceTo(ultimo.p) < radio * 0.05;
     toque.current = doble ? null : { t: ahora, p: hit.point.clone() };
     if (modo === "medir" && !doble) { onPunto(hit.point.clone()); return; }
-    if (modo !== "medir" && hit.object.userData.parteId) onElegir(hit.object.userData.parteId);
+    // Con una parte elegida, las otras quedan translúcidas por delante: tocar
+    // a través de ellas sobre la elegida la deja como está.
+    if (modo !== "medir") {
+      const sobreElegida = elegida && e.intersections.some(i => visible(i.object) && i.object.userData.parteId === elegida);
+      const id = sobreElegida ? elegida : hit.object.userData.parteId;
+      if (id) onElegir(id);
+    }
     if (!doble) return;
     const c = controles.current;
     const desde = new THREE.Spherical().setFromVector3(camera.position.clone().sub(c.target));

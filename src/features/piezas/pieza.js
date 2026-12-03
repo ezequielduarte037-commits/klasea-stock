@@ -106,19 +106,38 @@ export async function leerPieza(buffer) {
 }
 
 /* La parte elegida se tiñe con el color de la marca, sin perder del todo el
-   suyo (sobre el blanco del gel coat un brillo solo no se nota). */
+   suyo (sobre el blanco del gel coat un brillo solo no se nota), y el resto
+   queda como un fantasma: en un molde, una sección está siempre detrás de
+   otras, y así se la ve sin perder dónde está. */
 const TINTE = new THREE.Color("#2fa8cf"), NADA = new THREE.Color(0, 0, 0);
+const FANTASMA = 0.14;
+function guardar(mat) {
+  mat.userData.orig ??= { color: mat.color.clone(), transparent: mat.transparent, opacity: mat.opacity, depthWrite: mat.depthWrite };
+  return mat.userData.orig;
+}
+function aparecer(mat, fantasma) {
+  const o = guardar(mat);
+  const transparent = fantasma || o.transparent;
+  if (mat.transparent !== transparent) mat.needsUpdate = true;
+  mat.transparent = transparent;
+  mat.opacity = fantasma ? Math.min(o.opacity, FANTASMA) : o.opacity;
+  mat.depthWrite = fantasma ? false : o.depthWrite;
+}
 export function resaltar(partes, id) {
-  partes.forEach(p => p.mallas.forEach(m => {
-    const mat = m.material;
-    if (!mat?.emissive) return;
-    mat.userData.color ??= mat.color.clone();
-    const si = p.id === id;
-    mat.color.copy(mat.userData.color);
-    if (si) mat.color.lerp(TINTE, 0.55);
-    mat.emissive.copy(si ? TINTE : NADA);
-    mat.emissiveIntensity = si ? 0.18 : 1;
-  }));
+  partes.forEach(p => {
+    const fantasma = !!id && p.id !== id;
+    p.objetos.forEach(nodo => nodo.traverse(m => {
+      const mat = m.material;
+      if (!mat) return;
+      aparecer(mat, fantasma);
+      if (m.isLineSegments || !mat.emissive) return;
+      mat.color.copy(mat.userData.orig.color);
+      if (p.id === id) mat.color.lerp(TINTE, 0.55);
+      mat.emissive.copy(p.id === id ? TINTE : NADA);
+      mat.emissiveIntensity = p.id === id ? 0.18 : 1;
+      m.castShadow = !fantasma;
+    }));
+  });
 }
 
 /* Partes en el orden de la lista, juntas por grupo (las piezas viejas no
