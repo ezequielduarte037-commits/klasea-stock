@@ -7,6 +7,7 @@ import {
   ChevronDown,
   Grid3x3,
   Inbox,
+  LayoutDashboard,
   LayoutList,
   LoaderCircle,
   MoreHorizontal,
@@ -58,11 +59,13 @@ import MisPedidos from "./vistas/MisPedidos";
 import Avisos from "./vistas/Avisos";
 import Tablero from "./vistas/Tablero";
 import CalendarioComprasPanel from "./calendario/CalendarioComprasPanel";
+import PizarraComprasPanel from "./pizarra/PizarraComprasPanel";
 import NuevoPedido from "./pedir/NuevoPedido";
 import { Cabecera } from "./ui";
 
 // Pestañas de la gestión: las de todos los días a la vista y el resto en «Más».
 const TABS_DIARIO = [
+  { key: "pizarra", label: "Pizarra", corto: "Pizarra", Icon: LayoutDashboard },
   { key: "pendientes", label: "Bandeja", corto: "Bandeja", Icon: Inbox, badge: "atencion" },
   { key: "lista", label: "Pedidos", corto: "Pedidos", Icon: LayoutList },
   { key: "comprar", label: "Qué comprar", corto: "Comprar", Icon: TrendingDown },
@@ -100,7 +103,7 @@ const TABS_PEDIDOR_UI = [
   { key: "avisos", label: "Mis avisos", corto: "Avisos", Icon: Bell },
 ];
 // Solapas con tablas anchas: usan todo el ancho.
-const ANCHAS = new Set(["comprar", "calendario", "planilla", "matriz", "faltantes", "registro", "adicionales", "caja", "ruta"]);
+const ANCHAS = new Set(["pizarra", "comprar", "calendario", "planilla", "matriz", "faltantes", "registro", "adicionales", "caja", "ruta"]);
 
 function leerMapaLeidos() {
   try { return JSON.parse(localStorage.getItem("pr_readMap") || "{}"); } catch { return {}; }
@@ -131,9 +134,10 @@ export default function PurchaseRequestsScreen({ profile }) {
   const avisoId = searchParams.get("aviso") || null;
   const tabParam = searchParams.get("tab") || "";
   const tab = manager
-    ? (TABS_GESTION.includes(tabParam) ? tabParam : "pendientes")
+    ? (TABS_GESTION.includes(tabParam) ? tabParam : "pizarra")
     : (TABS_PEDIDOR.includes(tabParam) ? tabParam : "mine");
-  const tabInicial = manager ? "pendientes" : "mine";
+  // Desde el 03/12/2026 Compras se lleva desde la pizarra: es lo primero que ve.
+  const tabInicial = manager ? "pizarra" : "mine";
 
   const cambiarURL = useCallback((fn) => {
     const next = new URLSearchParams(searchParams);
@@ -281,6 +285,8 @@ export default function PurchaseRequestsScreen({ profile }) {
           return <Tablero requests={requests} onAbrir={abrirPedido} />;
         case "comprar":
           return <ReposicionPanel />;
+        case "pizarra":
+          return <PizarraComprasPanel profile={profile} />;
         case "calendario":
           return <CalendarioComprasPanel profile={profile} />;
         case "planilla":
