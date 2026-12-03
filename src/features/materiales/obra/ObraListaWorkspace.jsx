@@ -186,7 +186,7 @@ function SortHeader({ label, k, orden, onOrden, align = "left", title }) {
  * se van dibujando de a 200 a medida que se baja, así una obra de 700 ítems
  * abre rápido y se puede tildar todo lo filtrado de un clic.
  */
-export function ObraListaTable({ groups, allRows, visibleRows = [], filterKey, stickyTop = 0, rubro, onRubro, proveedor, onProveedor, selected, onSelectionChange, getRowView, onOpen, detailId, onImageUploaded, estadoOpciones = [], estadosSel = new Set(), onEstados = () => {}, orden, onOrden = () => {}, valorizacion, accionesSeleccion, estadosEnPie = true, conPrecios = true, conSeleccion = true }) {
+export function ObraListaTable({ groups, allRows, visibleRows = [], filterKey, stickyTop = 0, rubro, onRubro, proveedor, onProveedor, selected, onSelectionChange, getRowView, onOpen, detailId, onImageUploaded, estadoOpciones = [], estadosSel = new Set(), onEstados = () => {}, orden, onOrden = () => {}, valorizacion, accionesSeleccion, estadosEnPie = true, conPrecios = true, conSeleccion = true, vendeProveedor = (row, nombre) => coincideProveedor(row.proveedor, nombre), alternativosDe = () => [] }) {
   const { isMobile } = useResponsive();
   const containerRef = useRef(null);
   const listaRef = useRef(null);
@@ -211,17 +211,19 @@ export function ObraListaTable({ groups, allRows, visibleRows = [], filterKey, s
   const indexEntries = useMemo(() => {
     const counts = new Map();
     allRows.forEach((row) => {
-      if (indexMode === "rubro" && !coincideProveedor(row.proveedor, proveedor)) return;
+      if (indexMode === "rubro" && !vendeProveedor(row, proveedor)) return;
       if (indexMode === "proveedor" && rubro && rubroDeFila(row) !== rubro) return;
-      const proveedoresFila = nombresProveedor(row.proveedor);
+      // Cada proveedor cuenta también lo que vende como alternativo: es lo que
+      // aparece al elegirlo.
+      const proveedoresFila = [...new Set([...nombresProveedor(row.proveedor), ...alternativosDe(row)])];
       const names = indexMode === "proveedor" ? (proveedoresFila.length ? proveedoresFila : ["Sin proveedor"]) : [rubroDeFila(row)];
       for (const name of names) counts.set(name, (counts.get(name) || 0) + 1);
     });
     return [...counts].sort(([a], [b]) => compararEtiquetaGrupo(a, b));
-  }, [allRows, indexMode, proveedor, rubro]);
+  }, [allRows, indexMode, proveedor, rubro, vendeProveedor, alternativosDe]);
   const indexValue = indexMode === "rubro" ? rubro : proveedor;
   const onIndexChange = indexMode === "rubro" ? onRubro : onProveedor;
-  const indexTotal = allRows.filter((row) => indexMode === "proveedor" ? (!rubro || rubroDeFila(row) === rubro) : coincideProveedor(row.proveedor, proveedor)).length;
+  const indexTotal = allRows.filter((row) => indexMode === "proveedor" ? (!rubro || rubroDeFila(row) === rubro) : vendeProveedor(row, proveedor)).length;
   useEffect(() => {
     if (filtroAnterior.current === filterKey) return;
     filtroAnterior.current = filterKey;
@@ -298,7 +300,7 @@ export function ObraListaTable({ groups, allRows, visibleRows = [], filterKey, s
     const active = selected.has(row.id);
     const subtexto = [
       plano && !rubro ? row.rubro : "",
-      compact ? (row.proveedor || "Sin proveedor") : "",
+      compact ? `${row.proveedor || "Sin proveedor"}${row.porAlternativo ? ` (alternativo; principal ${row.proveedorPrincipal || "sin proveedor"})` : ""}` : "",
       narrow ? `${view.necesarioCorto} ${view.unidadCorta}`.trim() : "",
       view.origin,
     ].filter(Boolean).join(" · ");
@@ -313,7 +315,12 @@ export function ObraListaTable({ groups, allRows, visibleRows = [], filterKey, s
           {view.stockLibre && <span style={{ ...sub, color: C.green }} title={view.stockLibre.title}>{view.stockLibre.texto}</span>}
         </button>
       </div>
-      {!compact && <div role="cell" title={row.proveedor} style={{ ...cell, overflowWrap: "anywhere", fontSize: 13.5, color: row.proveedor ? C.muted : C.dim }}>{row.proveedor || "-"}</div>}
+      {!compact && <div role="cell" title={row.porAlternativo ? `${row.proveedor} lo vende como alternativo. Principal: ${row.proveedorPrincipal || "sin proveedor"}` : row.proveedor} style={{ ...cell, overflowWrap: "anywhere", fontSize: 13.5, color: row.proveedor ? C.muted : C.dim, lineHeight: 1.3 }}>
+        {row.proveedor || "-"}
+        {row.porAlternativo
+          ? <span style={{ display: "block", fontSize: 11, color: C.cyan }}>alternativo · principal {row.proveedorPrincipal || "sin proveedor"}</span>
+          : alternativosDe(row).length > 0 && <span style={{ display: "block", fontSize: 11, color: C.dim, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={`También lo venden: ${alternativosDe(row).join(", ")}`}>también {alternativosDe(row).join(", ")}</span>}
+      </div>}
       {!narrow && <div role="cell" style={num} title={view.quantityTitle}>{view.necesarioCorto} <span style={{ color: C.dim, fontFamily: C.sans, fontSize: 10.5 }}>{view.unidadCorta}</span></div>}
       {!narrow && <><div role="cell" style={{ ...num, color: view.cant.panol ? C.muted : C.dim }}>{view.cant.panol ? view.received : "·"}</div><div role="cell" style={{ ...num, color: view.cant.entregado ? C.muted : C.dim }}>{view.cant.entregado ? view.delivered : "·"}</div></>}
       {!phone && <div role="cell" style={{ ...num, color: view.falta ? view.faltaColor : C.dim, fontWeight: view.falta ? 600 : 400 }} title={view.faltaTitle}>{view.falta ? view.faltaTexto : "·"}</div>}

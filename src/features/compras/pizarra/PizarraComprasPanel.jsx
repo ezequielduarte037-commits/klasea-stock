@@ -17,6 +17,7 @@ import {
 } from "./pizarra";
 import {
   actualizarColumna, cargarPizarra, crearColumna, guardarEstado, guardarEstados, guardarOrden, guardarSemana,
+  cargarProveedoresProductos,
 } from "./pizarraApi";
 import { imprimirPizarra } from "./pizarraImpresion";
 import { CSS_PIZARRA } from "./estilosPizarra";
@@ -51,6 +52,7 @@ export default function PizarraComprasPanel({ profile }) {
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(true);
   const [items, setItems] = useState(null); // Map col|obra → ítems, o null mientras cuenta
+  const [provProductos, setProvProductos] = useState(null); // material_id → { principal, alternativos }
   const [errorItems, setErrorItems] = useState(false);
   const [linea, setLinea] = useState("todas");
   const [tipo, setTipo] = useState("todas");
@@ -80,7 +82,12 @@ export default function PizarraComprasPanel({ profile }) {
     setItems(null);
     setErrorItems(false);
     try {
-      const cal = await cargarDatosCalendario();
+      const [cal, provs] = await Promise.all([
+        cargarDatosCalendario(),
+        // Si falla, la pizarra cuenta igual con el proveedor de la ficha.
+        cargarProveedoresProductos().catch(() => null),
+      ]);
+      setProvProductos(provs);
       setItems(cal.necesidades);
     } catch {
       setErrorItems(true);
@@ -112,8 +119,8 @@ export default function PizarraComprasPanel({ profile }) {
     [columnas, tipo],
   );
   const itemsPorCelda = useMemo(
-    () => (Array.isArray(items) ? repartirItems(items, columnas) : null),
-    [items, columnas],
+    () => (Array.isArray(items) ? repartirItems(items, columnas, provProductos) : null),
+    [items, columnas, provProductos],
   );
 
   const celdaDe = useCallback((obra, columna) => celda({
@@ -355,6 +362,7 @@ export default function PizarraComprasPanel({ profile }) {
           columna={det.columna}
           c={celdaDe(det.obra, det.columna)}
           items={itemsPorCelda ? (itemsPorCelda.get(`${det.columna.id}|${det.obra.id}`) || []) : null}
+          tambien={itemsPorCelda?.tambien?.get(`${det.columna.id}|${det.obra.id}`) || []}
           rect={det.rect}
           editable={puedeEditar}
           onEstado={(cambios) => cambiarEstado(det.obra.id, det.columna.id, cambios)}
@@ -592,13 +600,14 @@ function useUbicar(rect, ancho, onCerrar) {
   return { ref, style: pos ? { left: pos.left, top: pos.top, width: ancho } : { left: -9999, top: 0, width: ancho, visibility: "hidden" } };
 }
 
-function Detalle({ obra, columna, c, items, rect, editable, onEstado, onAbrirLista, onCopiar, onCerrar }) {
+function Detalle({ obra, columna, c, items, tambien = [], rect, editable, onEstado, onAbrirLista, onCopiar, onCerrar }) {
   const { ref, style } = useUbicar(rect, 360, onCerrar);
   const notaGuardada = c.estado?.nota || "";
   const [nota, setNota] = useState(notaGuardada);
   const [notaPrev, setNotaPrev] = useState(notaGuardada);
   if (notaGuardada !== notaPrev) { setNotaPrev(notaGuardada); setNota(notaGuardada); }
   const [todos, setTodos] = useState(false);
+  const [todosTambien, setTodosTambien] = useState(false);
   const actual = ESTADOS[c.clave] ? c.clave : null;
   const pend = !actual ? PENDIENTES[c.clave] : null;
   const visibles = items ? (todos ? items : items.slice(0, ITEMS_EN_DETALLE)) : [];
@@ -694,6 +703,24 @@ function Detalle({ obra, columna, c, items, rect, editable, onEstado, onAbrirLis
             </>
           )}
         </div>
+
+        {items != null && tambien.length > 0 && (
+          <div className="pz-pop-items pz-pop-tambien">
+            <div className="pz-pop-items-cab">
+              <span>{columna.nombre} también vende <b className="mono">{tambien.length}</b> {tambien.length === 1 ? "renglón" : "renglones"} que hoy van a otro proveedor</span>
+            </div>
+            <ul>
+              {(todosTambien ? tambien : tambien.slice(0, ITEMS_EN_DETALLE)).map((x) => (
+                <li key={`${x.filaId}|${x.material_id}`}>
+                  <span className="mono">{fmtCant(x.cantidad)}</span>
+                  <span title={`${x.descripcion} · principal ${x.proveedor || "sin proveedor"}`}>{x.descripcion} <em>· {x.proveedor || "sin proveedor"}</em></span>
+                </li>
+              ))}
+            </ul>
+            {tambien.length > ITEMS_EN_DETALLE && !todosTambien && <button type="button" className="cmp-link" onClick={() => setTodosTambien(true)}>Ver los {tambien.length}</button>}
+            <div className="pz-pop-dim">En la lista del barco aparecen sin tildar, marcados como alternativo. Si se compran acá, «Comprar en {columna.nombre}» los pasa.</div>
+          </div>
+        )}
       </div>
     </div>,
     document.body,

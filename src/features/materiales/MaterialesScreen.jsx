@@ -54,6 +54,8 @@ import {
   updateObraSnapshotRows,
   actualizarMaterialDatos,
   rubroDeLista,
+  comprarEnProveedor,
+  proveedoresAlternativos,
 } from "./api";
 import ProductoAsignadoControl from "./ProductoAsignadoControl";
 import MaterialDocuments from "./MaterialDocuments";
@@ -4617,12 +4619,55 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
   }, [stockLibreMap]);
   const stockLibreCount = useMemo(() => rows.filter((row) => stockLibreDeFila(row)).length, [rows, stockLibreDeFila]);
 
+  // Proveedor principal (donde se compra hoy) y alternativos (los otros que lo
+  // venden). Al filtrar por un proveedor también salen los productos que ese
+  // proveedor vende como alternativo: el malacate del K37 estaba en Baron, se
+  // compra en Trimer, y quedó afuera del pedido a Trimer (03/12/2026).
+  // Por objeto de material: al recargar el catálogo llegan objetos nuevos y se recalcula.
+  const [alternativosCache] = useState(() => new WeakMap());
+  const alternativosDeFila = useCallback((row) => {
+    const material = row?.producto || row?.material;
+    if (!material || typeof material !== "object") return [];
+    const principal = row.porAlternativo ? row.proveedorPrincipal : row.proveedor;
+    let porPrincipal = alternativosCache.get(material);
+    if (!porPrincipal) { porPrincipal = new Map(); alternativosCache.set(material, porPrincipal); }
+    if (!porPrincipal.has(principal || "")) porPrincipal.set(principal || "", proveedoresAlternativos(material, principal));
+    return porPrincipal.get(principal || "");
+  }, [alternativosCache]);
+  const vendeProveedor = useCallback((row, nombre) => (
+    coincideProveedor(row.proveedor, nombre)
+    || alternativosDeFila(row).some((alt) => coincideProveedor(alt, nombre))
+  ), [alternativosDeFila]);
+  const puedeElegirProveedor = !soloLectura && !soloPedirACompras;
+  const proveedoresActivos = useMemo(() => (proveedores || [])
+    .filter((p) => p?.id && p.activo !== false && String(p.nombre || "").trim())
+    .sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), "es")), [proveedores]);
+  const proveedorPorNombre = useCallback((nombre) => proveedoresActivos.find((p) => coincideProveedor(p.nombre, nombre)) || null, [proveedoresActivos]);
+  const [comprarEnBusy, setComprarEnBusy] = useState(false);
+  async function comprarEn(filas, proveedor) {
+    const mats = [...new Map(filas
+      .map((r) => r.producto || r.material || materialById.get(r.materialId))
+      .filter((m) => m?.id)
+      .map((m) => [m.id, m])).values()];
+    if (!mats.length || !proveedor) return;
+    setComprarEnBusy(true);
+    try {
+      const { cambiados, sinFecha } = await comprarEnProveedor(mats, proveedor, proveedores);
+      await onChanged?.();
+      setFlowMsg({ type: "ok", text: `${cambiados} ${cambiados === 1 ? "producto pasa" : "productos pasan"} a comprarse en ${proveedor.nombre}. El proveedor anterior queda como alternativo.${sinFecha ? " Ojo: falta aplicar la migración del proveedor elegido; si hay un precio de otro proveedor, puede seguir figurando ese." : ""}` });
+    } catch (e) {
+      setFlowMsg({ type: "err", text: e?.message || "No se pudo cambiar el proveedor." });
+    } finally {
+      setComprarEnBusy(false);
+    }
+  }
+
   // Todo menos el estado. El filtro de la columna Estado cuenta sobre esto, como
   // en una planilla: los números que muestra ya tienen aplicado el resto de los
   // filtros, no son los de la obra entera.
   const rowsSinEstado = useMemo(() => {
     return rows
-      .filter((row) => coincideProveedor(row.proveedor, proveedorFilter))
+      .filter((row) => vendeProveedor(row, proveedorFilter))
       .filter((row) => !rubroFilter || rubroDeFila(row) === rubroFilter)
       .filter((row) => {
         if (etapaFilter === "todos") return true;
@@ -4647,6 +4692,12 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
         // (alias, código o notas del producto).
         ...(row.producto ? materialSearchFields(row.producto) : []),
       ))
+      // Filtrado por un proveedor que lo vende como alternativo: en esta vista
+      // se lo trata como de ese proveedor (la OC y el agrupado lo ponen ahí),
+      // marcado, y se recuerda cuál es el principal.
+      .map((row) => (proveedorFilter && !coincideProveedor(row.proveedor, proveedorFilter)
+        ? { ...row, proveedor: nombresProveedor(proveedorFilter)[0] || proveedorFilter, proveedorPrincipal: row.proveedor, porAlternativo: true }
+        : row))
       .map((row) => {
         if (etapaFilter === "todos" || etapaFilter === "sin_asignar") return row;
         const asignacion = etapasDeRow(row).find((etapa) => etapa.id === etapaFilter);
@@ -4658,7 +4709,7 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
           cantidadOrigenEtapa: true,
         };
       });
-  }, [rows, deferredQ, proveedorFilter, rubroFilter, tipoFilter, etapaFilter, etapasDeRow, stockLibreDeFila]);
+  }, [rows, deferredQ, proveedorFilter, rubroFilter, tipoFilter, etapaFilter, etapasDeRow, stockLibreDeFila, vendeProveedor]);
 
   // Desde la pizarra: tildar los renglones pendientes de ese proveedor o rubro
   // una sola vez, cuando la lista ya tiene los estados del barco. Si alguno no
@@ -4672,7 +4723,7 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
       && estadoObraForRow(row) === "pendiente"
     ));
     const fuera = tildar.some((row) => (
-      (foco.tipo === "proveedor" && !coincideProveedor(row.proveedor, foco.nombre))
+      (foco.tipo === "proveedor" && !vendeProveedor(row, foco.nombre))
       || (foco.tipo === "rubro" && rubroDeFila(row) !== foco.nombre)
     ));
     if (fuera || !tildar.length) { setProveedorFilter(""); setRubroFilter(""); }
@@ -4680,7 +4731,7 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
     setFlowMsg(tildar.length
       ? { type: "ok", text: `Desde la pizarra: ${tildar.length} ${tildar.length === 1 ? "renglón pendiente" : "renglones pendientes"} de ${foco.nombre} tildados.` }
       : { type: "ok", text: `Desde la pizarra: no queda nada pendiente de ${foco.nombre} en este barco.` });
-  }, [foco, snapshotListo, rows]);
+  }, [foco, snapshotListo, rows, vendeProveedor]);
 
   // Las opciones del filtro de la columna Estado: las etiquetas que la columna
   // muestra de verdad, con su cuenta, en el orden del recorrido del material.
@@ -5706,13 +5757,14 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
     rows.forEach((row) => {
       const names = nombresProveedor(row.proveedor);
       for (const name of names.length ? names : ["Sin proveedor"]) proveedoresSet.add(name);
+      for (const name of alternativosDeFila(row)) proveedoresSet.add(name);
       if (row.rubro) rubrosSet.add(row.rubro);
     });
     return {
       proveedores: [...proveedoresSet].sort((a, b) => a.localeCompare(b, "es")),
       rubros: [...rubrosSet].sort((a, b) => a.localeCompare(b, "es")),
     };
-  }, [rows]);
+  }, [rows, alternativosDeFila]);
 
   const activeObraFilterCount = [proveedorFilter, rubroFilter, estadosSel.size > 0, tipoFilter !== "todos", etapaFilter !== "todos", q.trim()].filter(Boolean).length;
   const detailRow = visibleRows.find((row) => row.id === detalleId) || rows.find((row) => row.id === detalleId);
@@ -5806,7 +5858,10 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
     const stockLibreInfo = stockLibreMap.get(stockLibreKeyForRow(row));
     if (tab === "resumen") return <div style={{ display: "grid", gap: 14, fontSize: 12 }}>
       <MaterialDocuments materialId={(row.producto || materialForRow)?.id} links={(row.producto || materialForRow)?.links || []} linea={linea} editable={!soloLectura && !!(row.producto || materialForRow)?.id} onChanged={async () => { await onChanged?.(); await cargarSnapshot(); }} />
-      {[...(view.requisito ? [["Requisito", view.requisito]] : []), ["Rubro", row.rubro || "Sin rubro"], ["Proveedor", row.proveedor || "Sin proveedor"], ["Código", row.codigo || "Sin código"], ["Origen", row.bucket?.label || "Matriz"]].map(([label, value]) => <div key={label} style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: C.muted }}>{label}</span><span style={{ textAlign: "right", color: C.text }}>{value}</span></div>)}
+      {[...(view.requisito ? [["Requisito", view.requisito]] : []), ["Rubro", row.rubro || "Sin rubro"], ["Proveedor", (row.porAlternativo ? row.proveedorPrincipal : row.proveedor) || "Sin proveedor"], ...(alternativosDeFila(row).length ? [["También lo venden", alternativosDeFila(row).join(", ")]] : []), ["Código", row.codigo || "Sin código"], ["Origen", row.bucket?.label || "Matriz"]].map(([label, value]) => <div key={label} style={{ display: "flex", justifyContent: "space-between", gap: 12 }}><span style={{ color: C.muted }}>{label}</span><span style={{ textAlign: "right", color: C.text }}>{value}</span></div>)}
+      {puedeElegirProveedor && (row.producto || materialForRow)?.id && alternativosDeFila(row).some((n) => proveedorPorNombre(n)) && <div style={{ display: "flex", flexWrap: "wrap", gap: 6, justifyContent: "flex-end" }}>
+        {alternativosDeFila(row).map((n) => proveedorPorNombre(n)).filter(Boolean).map((p) => <button key={p.id} type="button" disabled={comprarEnBusy} onClick={() => comprarEn([row], p)} title={`Pasa a comprarse en ${p.nombre}; ${(row.porAlternativo ? row.proveedorPrincipal : row.proveedor) || "el actual"} queda como alternativo`} style={{ ...obraButton, color: C.blue, borderColor: C.blueB }}>Comprar en {p.nombre}</button>)}
+      </div>}
       {verPrecios && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}><span style={{ color: C.muted }}>Precio unitario</span><span style={{ fontFamily: C.mono }}>{row.precio.amount ? row.precio.text : "Sin precio"}</span>{materialForRow && !editableAddon && !soloLectura && <button type="button" aria-label="Editar precio en catálogo" onClick={() => { setEditingMaterialRowId(row.id); setDetailTab("mas"); }} style={obraButton}><Pencil size={13} /></button>}</div>}
       {!soloLectura && editableAddon && (!editableAddon.__snapshotLocked || editableAddon.__pedidoEditable) && <button type="button" onClick={() => { setEditingAddon(editableAddon); setAddonModalOpen(true); }} style={{ ...obraButton, justifySelf: "start", color: C.blue }} title={editableAddon.__pedidoEditable ? "Cambiar el producto; también se corrige el pedido a Compras" : "Editar adicional"}><Pencil size={13} /> {editableAddon.__pedidoEditable ? "Cambiar producto" : "Editar adicional"}</button>}
       <div style={{ paddingTop: 12, borderTop: `1px solid ${C.border}`, display: "grid", gap: 10 }}>
@@ -6219,6 +6274,7 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
         selected={selected} onSelectionChange={setSelected} getRowView={getObraRowView} onOpen={openObraDetail} detailId={detalleId}
         estadoOpciones={estadoOpciones} estadosSel={estadosSel} onEstados={setEstadosSel} estadosEnPie={false}
         orden={orden} onOrden={setOrden}
+        vendeProveedor={vendeProveedor} alternativosDe={alternativosDeFila}
         conPrecios={verPrecios} conSeleccion={!soloLectura}
         // El valorizado subió a la ficha de la cabecera: no se repite en el pie.
         onImageUploaded={async () => { await onChanged?.(); await cargarSnapshot(); }}
@@ -6227,6 +6283,7 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
           <select aria-label="Tipo de pedido" value={pedidoObraTipo || ""} onChange={(event) => setPedidoObraTipo(event.target.value || null)} style={obraSelect}><option value="" style={OPT_ST}>Tipo de pedido</option><option value="stock" style={OPT_ST}>Stock</option><option value="estandar" style={OPT_ST}>Estándar</option><option value="adicional" style={OPT_ST}>Adicional</option></select>
           <CopiarOcProveedor lineas={ordenLineasDesdeMatriz(orderRows)} label="OC proveedor" style={obraButton} />
           <button type="button" onClick={copiarOrden} disabled={!orderRows.length} style={obraButton}><Copy size={13} />{copied ? "Copiado" : "Copiar OC"}</button>
+          {puedeElegirProveedor && <select aria-label="Comprar lo tildado en otro proveedor" title="Lo tildado pasa a comprarse en este proveedor; el que tenía queda como alternativo" value="" disabled={comprarEnBusy} onChange={(event) => { const p = proveedoresActivos.find((x) => x.id === event.target.value); if (p) comprarEn(visibleRows.filter((row) => selected.has(row.id)), p); }} style={obraSelect}><option value="" style={OPT_ST}>{comprarEnBusy ? "Cambiando…" : "Comprar en…"}</option>{proveedoresActivos.map((p) => <option key={p.id} value={p.id} style={OPT_ST}>{p.nombre}</option>)}</select>}
           {!soloPedirACompras && <button type="button" onClick={abrirAvisoPanol} disabled={!orderRows.length || !!actionBusy || snapshotBusy} style={obraButton}><PackagePlus size={13} />{actionBusy === "panol" ? "Preparando…" : "Avisar a pañol"}</button>}
           <button type="button" onClick={confirmarPedidoACompras} disabled={!orderRows.length || !!actionBusy || snapshotBusy} style={{ ...obraButton, background: C.blue, color: "var(--on-accent, #fff)", borderColor: C.blue }}><ShoppingCart size={13} />{actionBusy === "compras" ? "Creando…" : "Pedir a compras"}</button>
         </>}

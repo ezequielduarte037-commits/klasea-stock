@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { armarAgenda, celda, coincideProveedor, isoFecha, lineaDe, repartirItems, semanaDe } from "./pizarra.js";
+import { armarAgenda, celda, coincideProveedor, isoFecha, lineaDe, proveedoresDeProducto, repartirItems, semanaDe } from "./pizarra.js";
 
 const HOY = new Date(2026, 11, 3); // jueves 03/12/2026
 const col = (extra = {}) => ({ id: "c1", nombre: "Trimer", tipo: "proveedor", lineas: null, orden: 1, ...extra });
@@ -95,4 +95,37 @@ test("cada ítem va a la columna de su proveedor y si no a la de su rubro", () =
   assert.deepEqual(m.get("c1|o1").map((x) => x.descripcion), ["Flap"]);
   assert.deepEqual(m.get("c2|o1").map((x) => x.descripcion), ["Codo"]);
   assert.equal(m.size, 2);
+});
+
+test("principal: manda lo que eligió Compras salvo que haya un precio más nuevo", () => {
+  const malacate = { ficha: "Trimer", elegidoAt: "2026-12-03T14:00:00Z", precios: [{ nombre: "Baron", fecha: "2026-09-02" }], vinculos: [] };
+  assert.deepEqual(proveedoresDeProducto(malacate), { principal: "Trimer", alternativos: ["Baron"] });
+  // Sin elección: el del último precio, y la ficha y los vínculos quedan de alternativos.
+  const termica = { ficha: "", precios: [{ nombre: "Trimer", fecha: "2025-12-29" }], vinculos: ["Flojumar"] };
+  assert.deepEqual(proveedoresDeProducto(termica), { principal: "Trimer", alternativos: ["Flojumar"] });
+  // Un precio posterior a la elección vuelve a mandar.
+  const despues = { ...malacate, precios: [{ nombre: "Baron", fecha: "2027-01-10" }] };
+  assert.equal(proveedoresDeProducto(despues).principal, "Baron");
+  // "Baron/Trimer" son dos casas.
+  assert.deepEqual(proveedoresDeProducto({ ficha: "Baron/Trimer", precios: [{ nombre: "Trimer", fecha: "2025-12-29" }] }).alternativos, ["Baron"]);
+});
+
+test("la columna de un proveedor sabe lo que vende como alternativo", () => {
+  const trimer = col();
+  const baron = col({ id: "c2", nombre: "Baron" });
+  const necesidades = [
+    { obraId: "o1", linea: "37", material_id: "m1", proveedor: "Baron", rubro: "Mecánica", descripcion: "Malacate" },
+    { obraId: "o1", linea: "37", material_id: "m2", proveedor: "Flojumar", rubro: "Electricidad", descripcion: "Térmica" },
+  ];
+  const provs = new Map([
+    ["m1", { principal: "Baron", alternativos: ["Trimer"] }],
+    ["m2", { principal: "Trimer", alternativos: [] }],
+  ]);
+  const m = repartirItems(necesidades, [trimer, baron], provs);
+  assert.deepEqual(m.get("c2|o1").map((x) => x.descripcion), ["Malacate"]);
+  assert.deepEqual(m.get("c1|o1").map((x) => x.descripcion), ["Térmica"]);
+  assert.deepEqual(m.tambien.get("c1|o1").map((x) => x.descripcion), ["Malacate"]);
+  assert.equal(m.tambien.get("c2|o1"), undefined);
+  // La ficha vieja (Flojumar) queda como alternativo del principal nuevo.
+  assert.deepEqual(m.get("c1|o1")[0].alternativos, ["Flojumar"]);
 });

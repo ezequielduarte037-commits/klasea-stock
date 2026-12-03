@@ -3,6 +3,7 @@ import { C } from "@/theme";
 import {
   normalizeMaterialLinks,
   normalizeUnidadMedida,
+  precioDelPrincipal,
   precioVigente,
   variantePrecioMax,
 } from "./api";
@@ -170,7 +171,8 @@ function materialQty(material, linea) {
 }
 
 function priceInfo(material) {
-  const p = precioVigente(material);
+  // El principal: el que eligió Compras si sigue en pie, si no el del último precio.
+  const p = precioDelPrincipal(material);
   let amount = p?.precio_unitario != null && p.precio_unitario !== "" ? Number(p.precio_unitario) : null;
   let moneda = p?.moneda === "USD" ? "USD" : "ARS";
   // Si el material tiene precios por variante, el costo se estima con la MÁS CARA

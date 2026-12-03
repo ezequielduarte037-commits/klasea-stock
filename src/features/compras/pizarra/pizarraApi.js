@@ -1,5 +1,5 @@
 import { supabase } from "@/supabaseClient";
-import { lineaDe } from "./pizarra";
+import { lineaDe, proveedoresDeProducto } from "./pizarra";
 
 // Tablas de 20261203120000_compras_pizarra.sql.
 
@@ -38,6 +38,51 @@ export async function cargarPizarra() {
       rubros: (categorias.data ?? []).map((c) => c.nombre).filter(Boolean),
     },
   };
+}
+
+async function traerPaginado(armar) {
+  const filas = [];
+  for (let desde = 0; ; desde += 1000) {
+    const { data, error } = await armar().range(desde, desde + 999);
+    if (error) throw error;
+    filas.push(...(data ?? []));
+    if (!data || data.length < 1000) break;
+  }
+  return filas;
+}
+
+/**
+ * Principal y alternativos de cada producto (material_id → { principal,
+ * alternativos }), con la misma regla que la lista del barco. Sirve para que
+ * la columna de un proveedor avise lo que ese proveedor también vende.
+ */
+export async function cargarProveedoresProductos() {
+  const [provs, vinculos, precios, elegidos] = await Promise.all([
+    traerPaginado(() => supabase.from("panol_proveedores").select("id,nombre").order("id")),
+    traerPaginado(() => supabase.from("panol_material_proveedores").select("material_id,proveedor_id").order("material_id").order("proveedor_id")),
+    traerPaginado(() => supabase.from("panol_precios").select("id,material_id,proveedor_id,proveedor,fecha,created_at").gt("precio_unitario", 0).order("id")),
+    // La columna llega con 20261203160000_panol_proveedor_elegido: sin ella, no hay elecciones.
+    traerPaginado(() => supabase.from("panol_materiales").select("id,proveedor,proveedor_elegido_at").not("proveedor_elegido_at", "is", null).order("id"))
+      .catch(() => []),
+  ]);
+  const nombre = new Map(provs.map((p) => [p.id, p.nombre]));
+  const datos = new Map();
+  const de = (id) => {
+    if (!datos.has(id)) datos.set(id, { ficha: "", elegidoAt: null, precios: [], vinculos: [] });
+    return datos.get(id);
+  };
+  for (const v of vinculos) {
+    const n = nombre.get(v.proveedor_id);
+    if (n) de(v.material_id).vinculos.push(n);
+  }
+  for (const p of precios) {
+    const n = String(p.proveedor || nombre.get(p.proveedor_id) || "").trim();
+    if (n) de(p.material_id).precios.push({ nombre: n, fecha: p.fecha || String(p.created_at || "").slice(0, 10) });
+  }
+  for (const m of elegidos) Object.assign(de(m.id), { ficha: m.proveedor || "", elegidoAt: m.proveedor_elegido_at });
+  const out = new Map();
+  for (const [id, d] of datos) out.set(id, proveedoresDeProducto(d));
+  return out;
 }
 
 export async function guardarEstado(obraId, columnaId, cambios) {

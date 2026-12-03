@@ -93,7 +93,7 @@ const MATERIAL_COLUMNAS = [
   "precio_unitario", "moneda", "imagen_url", "links", "revisado", "origen", "notas", "activo",
   "es_consumible", "es_requisito", "producto_por_obra", "batch_id", "created_at", "codigo_barra",
   "ubicacion", "ubicacion_obs", "stock_minimo", "variantes", "variantes_precios",
-  "sin_precio_motivo", "sin_precio_at",
+  "sin_precio_motivo", "sin_precio_at", "proveedor_elegido_at",
 ];
 
 // Columnas que llegaron con migraciones y el valor que toman si la base
@@ -115,6 +115,7 @@ const MATERIAL_COLUMNAS_OPCIONALES = {
   variantes_precios: {},
   sin_precio_motivo: null,
   sin_precio_at: null,
+  proveedor_elegido_at: null,
 };
 
 function valorPorDefecto(columna) {
@@ -669,6 +670,60 @@ export function precioVigente(material) {
         }
       : null)
   );
+}
+
+/**
+ * El proveedor que Compras eligió como principal ("Comprar en…" de la lista de
+ * la obra), mientras la elección siga en pie: si después se cargó un precio
+ * más nuevo, manda ese precio (se compró o cotizó en otro lado después).
+ * Devuelve el nombre, o null si no hay elección vigente.
+ */
+export function proveedorElegidoVigente(material) {
+  const elegido = material?.proveedor_elegido_at;
+  const nombre = String(material?.proveedor || "").trim();
+  if (!elegido || !nombre) return null;
+  const ultimo = material?.ultimo_precio;
+  const fechaPrecio = ultimo?.fecha || (ultimo?.created_at ? String(ultimo.created_at).slice(0, 10) : "");
+  if (fechaPrecio && fechaPrecio > String(elegido).slice(0, 10)) return null;
+  return nombre;
+}
+
+/**
+ * El precio que corresponde al proveedor principal: si Compras eligió uno, el
+ * último que pasó ese proveedor (si nunca cotizó, el último de cualquiera,
+ * como referencia); si no, el último precio cargado.
+ */
+export function precioDelPrincipal(material) {
+  const elegido = proveedorElegidoVigente(material);
+  if (elegido) {
+    const llave = nombreProveedorLlave(elegido);
+    const propio = (material?.precio_historial || []).find((row) => (
+      Number(row?.precio_unitario) > 0
+      && nombresProveedor(row.proveedor).some((n) => nombreProveedorLlave(n) === llave)
+    ));
+    const base = propio || precioVigente(material);
+    return base ? { ...base, proveedor: elegido } : { precio_unitario: null, moneda: material?.moneda, proveedor: elegido };
+  }
+  return precioVigente(material);
+}
+
+/**
+ * Los otros proveedores que venden el producto, sin el principal: los
+ * vinculados en panol_material_proveedores, los que cotizaron y los de un
+ * nombre con barra. `principal` es el nombre visible del principal.
+ */
+export function proveedoresAlternativos(material, principal) {
+  if (!material) return [];
+  const fuera = new Set(nombresProveedor(principal).map(nombreProveedorLlave));
+  const vistos = new Map();
+  for (const fila of proveedoresDeMaterial(material)) {
+    for (const nombre of nombresProveedor(fila.proveedor)) {
+      const llave = nombreProveedorLlave(nombre);
+      if (!llave || fuera.has(llave) || vistos.has(llave)) continue;
+      vistos.set(llave, nombre);
+    }
+  }
+  return [...vistos.values()];
 }
 
 export function precioDesactualizado(material) {
@@ -3622,6 +3677,69 @@ export async function agregarProveedorAMateriales(materialIds, proveedor) {
     total += lote.length;
   }
   return total;
+}
+
+/**
+ * Compras pasa varios productos a otro proveedor: ese queda como principal
+ * (donde se compra hoy) y el que tenían pasa a alternativo, sin perder nada.
+ *
+ * Caso del 03/12/2026: el malacate del K37 estaba en Baron, que lo vende, pero
+ * se compra en Trimer. Con el pedido a Trimer armado desde la lista quedó
+ * afuera. `proveedor_elegido_at` es lo que hace que la elección gane sobre el
+ * proveedor del último precio cargado (ver `proveedorElegidoVigente`).
+ *
+ * `materiales` son las fichas como las trae el catálogo (con `proveedor_id` y
+ * `proveedor`); `proveedores` es la lista de panol_proveedores, para encontrar
+ * el id del principal viejo cuando la ficha sólo tiene el nombre escrito.
+ *
+ * Devuelve { cambiados, sinFecha }: sinFecha = la base todavía no tiene la
+ * columna, la ficha cambió pero un precio viejo de otro puede seguir mandando.
+ */
+export async function comprarEnProveedor(materiales, proveedor, proveedores = []) {
+  if (!proveedor?.id) throw new Error("Elegí un proveedor.");
+  const porNombre = new Map();
+  for (const p of proveedores || []) {
+    const llave = nombreProveedorLlave(p?.nombre);
+    if (llave && p?.id) porNombre.set(llave, p.id);
+  }
+  const unicos = [...new Map((materiales || []).filter((m) => m?.id).map((m) => [m.id, m])).values()];
+  if (!unicos.length) return { cambiados: 0, sinFecha: false };
+
+  // El principal de antes queda como alternativo. Un nombre con barra
+  // ("Baron/Trimer") son dos casas: quedan las dos.
+  const alternativos = [];
+  for (const m of unicos) {
+    const ids = new Set();
+    if (m.proveedor_id) ids.add(m.proveedor_id);
+    for (const nombre of nombresProveedor(m.proveedor_original || m.proveedor)) {
+      const id = porNombre.get(nombreProveedorLlave(nombre));
+      if (id) ids.add(id);
+    }
+    // El que cotizó último también lo vende: si no, al pasar el producto se
+    // perdería quién era el principal de hecho.
+    const ultimo = m.ultimo_precio;
+    if (ultimo?.proveedor_id) ids.add(ultimo.proveedor_id);
+    ids.delete(proveedor.id);
+    for (const id of ids) alternativos.push({ material_id: m.id, proveedor_id: id });
+  }
+  if (alternativos.length) {
+    const { error } = await supabase
+      .from("panol_material_proveedores")
+      .upsert(alternativos, { onConflict: "material_id,proveedor_id", ignoreDuplicates: true });
+    if (error) throw error;
+  }
+
+  const ids = unicos.map((m) => m.id);
+  const cambios = { proveedor_id: proveedor.id, proveedor: proveedor.nombre, proveedor_elegido_at: new Date().toISOString() };
+  let sinFecha = false;
+  let { error } = await supabase.from("panol_materiales").update(cambios).in("id", ids);
+  if (error && isMissingColumn(error)) {
+    sinFecha = true;
+    const { proveedor_elegido_at: _omitida, ...resto } = cambios;
+    ({ error } = await supabase.from("panol_materiales").update(resto).in("id", ids));
+  }
+  if (error) throw error;
+  return { cambiados: ids.length, sinFecha };
 }
 
 /**

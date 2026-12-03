@@ -168,6 +168,9 @@ export const CSS_PIZARRA = `
 .pz-pop-items li:last-child { border-bottom: 0; }
 .pz-pop-items li .mono { text-align: right; color: var(--dim); }
 .pz-pop-items li span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pz-pop-tambien .pz-pop-items-cab b { color: var(--violet); }
+.pz-pop-tambien li em { font-style: normal; color: var(--dim); }
+.pz-pop-tambien .pz-pop-dim { display: block; font-size: 11.5px; line-height: 1.4; }
 .pz-pop-dim { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--subtle); }
 .pz-pop-resumen { display: flex; flex-wrap: wrap; gap: 4px; }
 .pz-pop-resumen b { font-weight: 600; }

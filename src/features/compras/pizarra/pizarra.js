@@ -212,8 +212,11 @@ export function armarAgenda(casilleros, hoy = new Date()) {
   });
 }
 
+// "Baron/Trimer", "Janored o 2001", "A, B", "A + B", "A y B": varias casas.
+const SEPARA_PROVEEDORES = /\s*(?:[/,+]|\s+y\s+|\s+o\s+)\s*/i;
+
 function partesProveedor(nombre) {
-  return String(nombre || "").split(/[/,+]| y /i).map((s) => normalizarTexto(s)).filter(Boolean);
+  return String(nombre || "").split(SEPARA_PROVEEDORES).map((s) => normalizarTexto(s)).filter(Boolean);
 }
 
 /** "Janored/2001" coincide con "Janored" y con "2001"; "Baron/Trimer" con los dos. */
@@ -226,25 +229,76 @@ export function coincideProveedor(columnaNombre, proveedor) {
 }
 
 /**
+ * Principal y alternativos de un producto, con la misma regla que la lista del
+ * barco: manda el proveedor que eligió Compras ("Comprar en…") mientras no
+ * haya un precio más nuevo; si no, el del último precio; si no, el de la
+ * ficha. Los demás que lo vendieron, cotizaron o están vinculados quedan como
+ * alternativos.
+ *
+ * @param {{ficha?: string, elegidoAt?: string|null, precios?: {fecha: string, nombre: string}[], vinculos?: string[]}} datos
+ */
+export function proveedoresDeProducto({ ficha = "", elegidoAt = null, precios = [], vinculos = [] } = {}) {
+  const conNombre = precios.filter((p) => String(p?.nombre || "").trim());
+  const ultimo = [...conNombre].sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || "")))[0] || null;
+  const elegidoVigente = elegidoAt && String(ficha || "").trim()
+    && !(ultimo?.fecha && String(ultimo.fecha).slice(0, 10) > String(elegidoAt).slice(0, 10));
+  const principal = elegidoVigente ? ficha : (ultimo?.nombre || ficha || "");
+  const fuera = new Set(partesProveedor(principal));
+  const alternativos = new Map();
+  for (const nombre of [ficha, ...conNombre.map((p) => p.nombre), ...vinculos]) {
+    for (const parte of String(nombre || "").split(SEPARA_PROVEEDORES)) {
+      const limpio = parte.trim();
+      const llave = normalizarTexto(limpio);
+      if (!llave || fuera.has(llave) || alternativos.has(llave)) continue;
+      alternativos.set(llave, limpio);
+    }
+  }
+  return { principal, alternativos: [...alternativos.values()] };
+}
+
+/**
  * Reparte lo que falta en la lista de cada barco (las necesidades del
  * calendario de Compras) entre las columnas de la pizarra. Si hay una columna
- * del proveedor del ítem, va ahí; si no, a la de su rubro. Así un ítem cuenta
- * una sola vez.
- *   devuelve Map `${columnaId}|${obraId}` → ítems
+ * del proveedor principal del ítem, va ahí; si no, a la de su rubro. Así un
+ * ítem cuenta una sola vez.
+ *
+ * `proveedores` (opcional): material_id → { principal, alternativos }. Con eso
+ * el principal es el mismo que muestra la lista del barco y, además, cada
+ * columna de proveedor sabe qué otros ítems vende como alternativo (`tambien`).
  */
-export function repartirItems(necesidades = [], columnas = []) {
+export function repartirItems(necesidades = [], columnas = [], proveedores = null) {
   const provs = columnas.filter((c) => c.tipo === "proveedor");
   const rubros = columnas.filter((c) => c.tipo !== "proveedor");
   const out = new Map();
-  for (const n of necesidades) {
+  const tambien = new Map();
+  const sumar = (mapa, k, n) => {
+    if (!mapa.has(k)) mapa.set(k, []);
+    mapa.get(k).push(n);
+  };
+  for (const original of necesidades) {
+    const info = proveedores?.get(original.material_id) || null;
+    let n = original;
+    if (info) {
+      const principal = info.principal || original.proveedor;
+      // La ficha que trae la lista, si no es el principal, también lo vende.
+      const ficha = String(original.proveedor || "").trim();
+      const alternativos = ficha && !coincideProveedor(principal, ficha) && !info.alternativos.some((a) => coincideProveedor(a, ficha))
+        ? [...info.alternativos, ficha]
+        : info.alternativos;
+      n = { ...original, proveedor: principal, alternativos };
+    }
     const col = provs.find((c) => aplica(c, n.linea) && coincideProveedor(c.nombre, n.proveedor))
       || rubros.find((c) => aplica(c, n.linea) && normalizarTexto(c.nombre) === normalizarTexto(n.rubro));
-    if (!col) continue;
-    const k = `${col.id}|${n.obraId}`;
-    if (!out.has(k)) out.set(k, []);
-    out.get(k).push(n);
+    if (col) sumar(out, `${col.id}|${n.obraId}`, n);
+    for (const c of provs) {
+      if (c === col || !aplica(c, n.linea)) continue;
+      if ((n.alternativos || []).some((alt) => coincideProveedor(c.nombre, alt))) sumar(tambien, `${c.id}|${n.obraId}`, n);
+    }
   }
-  for (const items of out.values()) items.sort((a, b) => String(a.descripcion).localeCompare(String(b.descripcion), "es"));
+  for (const mapa of [out, tambien]) {
+    for (const items of mapa.values()) items.sort((a, b) => String(a.descripcion).localeCompare(String(b.descripcion), "es"));
+  }
+  out.tambien = tambien;
   return out;
 }
 
