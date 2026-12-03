@@ -129,7 +129,7 @@ export const CSS_PIZARRA = `
 /* ── Globos (portal) ── */
 .pz-pop-fondo { position: fixed; inset: 0; z-index: 1200; pointer-events: none; }
 .pz-pop {
-  position: fixed; pointer-events: auto; max-height: min(560px, calc(100vh - 16px)); overflow-y: auto;
+  position: fixed; pointer-events: auto; max-height: min(560px, calc(100vh - 16px)); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
   display: grid; gap: 10px; padding: 12px 12px 14px;
   border: 1px solid var(--border-2); border-radius: 4px; background: var(--panel-solid);
   box-shadow: var(--elev-2, 0 18px 50px rgba(0,0,0,.35));
@@ -159,9 +159,10 @@ export const CSS_PIZARRA = `
 .pz-pop-campos span, .pz-pop-nota span { font-size: 10.5px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
 .pz-pop .ui-input { height: 34px; font-size: 13px; }
 .pz-pop-items { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--border); }
-.pz-pop-items-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); }
+.pz-pop-items-cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--dim); }
 .pz-pop-items-cab b { color: var(--cyan); }
-.pz-pop-lista { width: 100%; justify-content: center; min-height: 38px; }
+.pz-pop-lista { width: 100%; justify-content: center; min-height: 38px; white-space: normal; text-align: center; }
+.pz-pop > * { min-width: 0; }
 .pz-pop-items ul { list-style: none; margin: 0; padding: 0; display: grid; }
 .pz-pop-items li { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
 .pz-pop-items li:last-child { border-bottom: 0; }

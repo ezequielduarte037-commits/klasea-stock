@@ -547,31 +547,53 @@ function Casillero({ c, n, activo, onClick, titulo }) {
 function useUbicar(rect, ancho, onCerrar) {
   const ref = useRef(null);
   const [pos, setPos] = useState(null);
+  // Se vuelve a ubicar cada vez que el globo cambia de alto (cuando llegan los
+  // ítems de la lista crece): abajo del casillero si entra, si no arriba, y si
+  // tampoco, pegado al borde de la pantalla. Nunca se sale por arriba.
   useLayoutEffect(() => {
     const el = ref.current;
-    if (!el || !rect) return;
-    const alto = el.offsetHeight;
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const left = Math.min(Math.max(8, rect.left), vw - ancho - 8);
-    let top = rect.bottom + 6;
-    if (top + alto > vh - 8) top = Math.max(8, rect.top - alto - 6);
-    // Medir el globo ya armado para ubicarlo: es lo que este efecto tiene que hacer.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPos({ left, top });
+    if (!el || !rect) return undefined;
+    const ubicar = () => {
+      const alto = el.offsetHeight;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      let left = Math.min(Math.max(8, rect.left), Math.max(8, vw - ancho - 8));
+      let top = rect.bottom + 6;
+      if (top + alto > vh - 8) {
+        const arriba = rect.top - alto - 6;
+        if (arriba >= 8) top = arriba;
+        else {
+          // No entra ni abajo ni arriba: al costado, para no tapar el casillero.
+          top = Math.min(Math.max(8, rect.top - 40), Math.max(8, vh - 8 - alto));
+          left = rect.right + 6 + ancho <= vw - 8 ? rect.right + 6 : Math.max(8, rect.left - ancho - 6);
+        }
+      }
+      setPos((prev) => (prev && prev.left === left && prev.top === top ? prev : { left, top }));
+    };
+    ubicar();
+    const ro = new ResizeObserver(ubicar);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [rect, ancho]);
   useEffect(() => {
     const tecla = (e) => { if (e.key === "Escape") onCerrar(); };
     const fuera = (e) => { if (ref.current && !ref.current.contains(e.target) && !e.target.closest?.(".pz-cas, .pz-ag-barco, .pz-barco button, .ui-confirm-fondo")) onCerrar(); };
+    // Si la página se mueve, el casillero ya no está donde apunta el globo.
+    const scroll = (e) => { if (ref.current && !ref.current.contains(e.target)) onCerrar(); };
     window.addEventListener("keydown", tecla);
     document.addEventListener("mousedown", fuera);
-    return () => { window.removeEventListener("keydown", tecla); document.removeEventListener("mousedown", fuera); };
+    window.addEventListener("scroll", scroll, true);
+    return () => {
+      window.removeEventListener("keydown", tecla);
+      document.removeEventListener("mousedown", fuera);
+      window.removeEventListener("scroll", scroll, true);
+    };
   }, [onCerrar]);
   return { ref, style: pos ? { left: pos.left, top: pos.top, width: ancho } : { left: -9999, top: 0, width: ancho, visibility: "hidden" } };
 }
 
 function Detalle({ obra, columna, c, items, rect, editable, onEstado, onAbrirLista, onCopiar, onCerrar }) {
-  const { ref, style } = useUbicar(rect, 340, onCerrar);
+  const { ref, style } = useUbicar(rect, 360, onCerrar);
   const notaGuardada = c.estado?.nota || "";
   const [nota, setNota] = useState(notaGuardada);
   const [notaPrev, setNotaPrev] = useState(notaGuardada);
@@ -658,7 +680,7 @@ function Detalle({ obra, columna, c, items, rect, editable, onEstado, onAbrirLis
                 <button type="button" className="ui-btn ui-btn-suave chico" onClick={() => onCopiar(items)}><Copy size={12} /> Copiar</button>
               </div>
               <button type="button" className="ui-btn ui-btn-primario pz-pop-lista" onClick={() => onAbrirLista(items)}>
-                <ListChecks size={14} /> Abrir la lista de la {obra.codigo} con estos {items.length} tildados
+                <ListChecks size={14} /> Abrir en la lista con los {items.length} tildados
               </button>
               <ul>
                 {visibles.map((x) => (
