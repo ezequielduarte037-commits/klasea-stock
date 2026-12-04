@@ -1,3 +1,4 @@
+import { hoyArgentina, instruccionesLogistica, respuestaMovimiento } from "./waLogistica.ts";
 // Helper LLM del bot. Dos backends:
 //   - OpenRouter (paid) → chat conversacional + vision para fotos / URLs
 //   - Groq (free)       → Whisper para transcribir audios de WhatsApp
@@ -225,7 +226,9 @@ async function pedirComprobante(
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 export interface ParsedPedido {
-  intent?: "pedido" | "aviso";
+  intent?: "pedido" | "aviso" | "logistica";
+  movimiento?: unknown;
+  movimientoId?: string;
   title: string;
   description: string;
   priority: "baja" | "media" | "alta" | "urgente";
@@ -1125,22 +1128,23 @@ Devolvé un objeto por cada línea recibida, con su mismo index.`;
 export async function chatWithBot(
   history: HistoryTurn[],
   input: MessageInput,
-  opts?: { projectCodes?: string[] },
+  opts?: { projectCodes?: string[]; logistica?: boolean },
 ): Promise<BotResponse> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = hoyArgentina();
   const projectsHint = opts?.projectCodes?.length
     ? `Códigos de obra válidos en el sistema: ${opts.projectCodes.join(", ")}. Hacé matching flexible (K55-1 ≈ 55-1 ≈ K 55 1).`
     : "";
 
   const system = `Sos el asistente de compras del astillero Klase A. Recibís pedidos y avisos por WhatsApp de la oficina técnica.
 
-Tu misión: distinguir si el usuario quiere hacer un PEDIDO o registrar un AVISO, y armar un borrador completo y útil. No rompas el flujo de pedidos existente.
+Tu misión: distinguir si el usuario quiere tramitar un MOVIMIENTO LOGÍSTICO, hacer un PEDIDO o registrar un AVISO, y armar un borrador completo y útil. No rompas el flujo de pedidos existente.
 
 INTENCION OBLIGATORIA:
 - PEDIDO = el usuario quiere comprar, conseguir o reponer algo. Ej: "Necesito 6 tubos de adhesivo para el K52", "comprame una bomba para stock".
 - AVISO = el usuario alerta, recuerda o marca a compras que falta algo estándar o reglamentario, sin cargarlo como compra directa. Ej: "Avisá a compras que al K55 le falta el extintor que va estándar", "Ojo que al 52-23 no le cargaron el chaleco salvavidas reglamentario", "recordá pedir las baterías del 55-4 que siempre se olvidan".
-- Si es ambiguo, preguntá UNA vez exactamente: "¿Es un pedido para comprar, o un aviso para que compras lo tenga en cuenta?".
-- Todo draft debe incluir intent: "pedido" o "aviso".
+- Si la intención es ambigua, preguntá si necesita coordinar logística, comprar o dejar un aviso.
+- Todo draft incluye intent.
+
 
 Para PEDIDO: seguí el PROTOCOLO de preguntas de compra.
 Para AVISO: juntá qué material/tema falta, para qué obra o destino, y prioridad. Cuando esté claro, proponé el resumen sin preguntar confirmación dentro de message; el webhook agrega la única pregunta final.
@@ -1306,10 +1310,16 @@ Descripción: para terminar el montaje de cubierta."
 
 (El webhook agrega después la única pregunta "¿Querés agregar algo más o lo confirmamos así?". Vos NO agregues preguntas ni instrucciones de confirmación dentro de message.)
 
-Hoy es ${today}.`;
+${instruccionesLogistica}
+Hoy es ${today} en Buenos Aires.`;
 
   // Build messages array: system + history + new turn
-  const messages: any[] = [{ role: "system", content: system }];
+  const systemLogistica = `Estás armando una solicitud para el calendario de Logística. El usuario ya eligió este circuito.
+${instruccionesLogistica}
+Devolvé siempre un borrador logístico con TODOS los datos conocidos, incluso si está incompleto. El sistema pregunta por lo que falta.
+En una corrección de un pedido anterior aprovechá la información del usuario. Para "solicitar un flete desde Pampa a Chubut muebles K52 25", la carga es muebles, la obra K52-25 y falta la fecha.
+Hoy es ${today} en Buenos Aires. ${projectsHint}`;
+  const messages: any[] = [{ role: "system", content: opts?.logistica ? systemLogistica : system }];
 
   // History
   for (const turn of history) {
@@ -1377,8 +1387,14 @@ Hoy es ${today}.`;
     throw new Error(`OpenRouter devolvió JSON inválido: ${String(content).slice(0, 200)}`);
   }
 
+  if (opts?.logistica) {
+    if (parsed.draft?.movimiento) return respuestaMovimiento(parsed.draft.movimiento);
+    return { kind: "question", message: "¿Para qué fecha necesitás el movimiento de Logística?" };
+  }
+
   if (parsed.kind === "draft" && parsed.draft) {
     const d = parsed.draft;
+    if (d.intent === "logistica" || d.movimiento) return respuestaMovimiento(d.movimiento);
     // sanity defaults
     if (!d.title) d.title = (input.text || "Pedido").slice(0, 60);
     if (!d.description) d.description = input.text || "";
@@ -1410,7 +1426,7 @@ export async function reviseDraftWithBot(
   correction: string,
   opts?: { projectCodes?: string[] },
 ): Promise<BotResponse> {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = hoyArgentina();
   const projectsHint = opts?.projectCodes?.length
     ? `Códigos de obra válidos: ${opts.projectCodes.join(", ")}. Si el usuario menciona uno de forma flexible (52-23, K52-23, K 52 23), normalizalo en project_code.`
     : "";
@@ -1459,7 +1475,8 @@ Usá null en project_code o needed_at cuando no correspondan.
 B) Solo si no se entiende la corrección:
 {"kind":"question","message":"pregunta concreta de una sola cosa"}
 
-Hoy es ${today}.`;
+${instruccionesLogistica}
+Hoy es ${today} en Buenos Aires.`;
 
   const messages: any[] = [{ role: "system", content: system }];
   for (const turn of history.slice(-8)) {
@@ -1496,6 +1513,7 @@ Hoy es ${today}.`;
 
   if (parsed.kind === "draft" && parsed.draft) {
     const d = parsed.draft;
+    if (draft.intent === "logistica") return respuestaMovimiento(d.movimiento);
     if (d.intent !== "aviso" && d.intent !== "pedido") d.intent = draft.intent || "pedido";
     if (!d.title) d.title = draft.title || "Pedido";
     if (!d.description) d.description = draft.description || d.title || "";

@@ -198,7 +198,7 @@ test("Técnica consulta lo propio y agenda común; perfiles sin acceso no consul
     nueva(), nueva({ id: "mio", created_by: yo, estado: "confirmado" }),
     nueva({ id: "hidrogrua-ajena", estado: "confirmado", tipo_transporte: "hidrogrua" }),
   ]);
-  assert.deepEqual((await cargarAvisosLogistica(client, perfil("tecnica"))).map((row) => row.id).sort(), ["hidrogrua-ajena", "mio"]);
+  assert.deepEqual((await cargarAvisosLogistica(client, perfil("tecnica"), Date.parse(fecha))).map((row) => row.id).sort(), ["hidrogrua-ajena", "mio"]);
   assert.equal(client.consultas.length, 3);
   const sinAcceso = clientDe([]);
   assert.deepEqual(await cargarAvisosLogistica(sinAcceso, perfil("cliente")), []);
@@ -277,7 +277,7 @@ test("hitos operativos del calendario comparten audiencia; una reunión no crea 
     nueva({ id: "desmolde", clase: "evento", tipo: "desmolde", estado: "confirmado" }),
     nueva({ id: "reunion", clase: "evento", tipo: "reunion", estado: "confirmado" }),
   ];
-  const data = await cargarAvisosLogistica(clientDe(rows), perfil("tecnica"));
+  const data = await cargarAvisosLogistica(clientDe(rows), perfil("tecnica"), Date.parse(fecha));
   assert.deepEqual(data.map((row) => row.id), ["desmolde"]);
   assert.equal(notificacionLogistica(data[0], perfil("tecnica")).titulo, "Desmolde programado");
 });

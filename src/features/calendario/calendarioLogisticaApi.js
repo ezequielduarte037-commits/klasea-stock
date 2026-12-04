@@ -1,22 +1,8 @@
+import { respuestaFechaPayload, solicitudPayload, timeValue, transportPayload } from "../../../supabase/functions/_shared/solicitudLogistica.js";
 import { supabase } from "@/supabaseClient";
 
 function fail(error) {
   if (error) throw error;
-}
-
-function timeValue(value) {
-  return value ? String(value).slice(0, 5) : null;
-}
-
-function transportPayload(form) {
-  const rows = (form.transportes || [])
-    .filter((row) => row?.tipo && Number(row.cantidad) > 0)
-    .map((row) => ({
-      tipo: row.tipo,
-      cantidad: Math.max(1, Number(row.cantidad) || 1),
-      proveedor: String(row.proveedor || "").trim() || null,
-    }));
-  return rows.length ? rows : [{ tipo: form.tipoTransporte || "otro", cantidad: 1, proveedor: null }];
 }
 
 async function decorate(rows = []) {
@@ -86,33 +72,7 @@ export async function listarObrasActivas() {
 }
 
 export async function crearSolicitudLogistica(form, profile) {
-  const fecha = form.fechaSolicitada;
-  const transportes = transportPayload(form);
-  const payload = {
-    clase: "solicitud_logistica",
-    estado: "solicitado",
-    tipo: "traslado",
-    tipo_transporte: transportes[0].tipo,
-    transportes,
-    modalidad: form.modalidad || "traslado",
-    plantilla_codigo: form.plantillaCodigo || null,
-    proveedor_logistico: null,
-    titulo: form.carga.trim(),
-    carga: form.carga.trim(),
-    obra: form.obra.trim() || null,
-    fecha,
-    hora: timeValue(form.horaSolicitada),
-    fecha_solicitada: fecha,
-    hora_solicitada: timeValue(form.horaSolicitada),
-    paradas: form.paradas,
-    prioridad: form.urgente ? "urgente" : "normal",
-    urgente_motivo: form.urgenteMotivo.trim() || null,
-    notas: form.observaciones.trim() || null,
-    viaje_sugerido_id: form.viajeSugeridoId || null,
-    union_estado: form.viajeGrupoId ? "aceptada" : form.viajeSugeridoId ? "sugerida" : "sin_evaluar",
-    created_by: profile.id,
-    updated_by: profile.id,
-  };
+  const payload = solicitudPayload(form, profile);
   const { data, error } = await supabase
     .from("calendario_eventos")
     .insert(payload)
@@ -278,25 +238,19 @@ export async function proponerFechaMovimiento(id, { transportes, fecha, hora, me
   return data;
 }
 
+export async function notificarPropuestaWhatsApp(row) {
+  try {
+    const { data, error } = await supabase.functions.invoke("notify-wa-update", {
+      body: { movimientoId: row.id, propuestaAt: row.propuesta_at, eventType: "fecha_propuesta" },
+    });
+    return !error && data?.sent === 1;
+  } catch {
+    return false;
+  }
+}
+
 export async function responderFechaMovimiento(row, aceptar, profile) {
-  const payload = aceptar ? {
-    estado: "fecha_aceptada",
-    fecha: row.fecha_propuesta,
-    hora: timeValue(row.hora_propuesta),
-    aceptado_por: profile.id,
-    aceptado_at: new Date().toISOString(),
-    updated_by: profile.id,
-  } : {
-    estado: "solicitado",
-    fecha: row.fecha_solicitada,
-    hora: timeValue(row.hora_solicitada),
-    fecha_propuesta: null,
-    hora_propuesta: null,
-    propuesta_mensaje: "La fecha propuesta fue rechazada por el solicitante.",
-    aceptado_por: null,
-    aceptado_at: null,
-    updated_by: profile.id,
-  };
+  const payload = respuestaFechaPayload(row, aceptar, profile.id);
   const { data, error } = await supabase
     .from("calendario_eventos")
     .update(payload)

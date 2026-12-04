@@ -1,3 +1,4 @@
+import { PLANTILLAS } from "../../../supabase/functions/_shared/solicitudLogistica.js";
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -59,6 +60,7 @@ import {
   listarMovimientosLogisticos,
   listarObrasActivas,
   proponerFechaMovimiento,
+  notificarPropuestaWhatsApp,
   rechazarUnionMovimientos,
   responderFechaMovimiento,
   subirArchivosMovimiento,
@@ -73,41 +75,6 @@ const TRANSPORTES = {
   otro: { label: "Otro", color: C.muted, soft: C.panel2, border: C.border2, proveedores: [] },
 };
 
-const PLANTILLAS = [
-  {
-    codigo: "desmolde",
-    nombre: "Desmolde",
-    detalle: "2 grúas + 1 camión · Pampa a Chubut",
-    modalidad: "traslado",
-    carga: "Desmolde de casco / cubierta",
-    transportes: [{ tipo: "grua", cantidad: 2, proveedor: "" }, { tipo: "camion", cantidad: 1, proveedor: "" }],
-    paradas: [
-      { tipo: "origen", lugar: "Galpón Pampa", direccion: "", recibe: "", telefono: "" },
-      { tipo: "destino", lugar: "Galpón Chubut", direccion: "", recibe: "", telefono: "" },
-    ],
-  },
-  {
-    codigo: "traslado_techo",
-    nombre: "Traslado de techo",
-    detalle: "1 hidrogrúa realiza todo el traslado",
-    modalidad: "traslado",
-    carga: "Traslado de techo",
-    transportes: [{ tipo: "hidrogrua", cantidad: 1, proveedor: "" }],
-    paradas: [
-      { tipo: "origen", lugar: "Galpón Pampa", direccion: "", recibe: "", telefono: "" },
-      { tipo: "destino", lugar: "Galpón Chubut", direccion: "", recibe: "", telefono: "" },
-    ],
-  },
-  {
-    codigo: "trabajo_en_sitio",
-    nombre: "Trabajo en un galpón",
-    detalle: "Grúa o hidrogrúa sin traslado",
-    modalidad: "trabajo_en_sitio",
-    carga: "Trabajo de izaje",
-    transportes: [{ tipo: "grua", cantidad: 1, proveedor: "" }],
-    paradas: [{ tipo: "lugar", lugar: "", direccion: "", recibe: "", telefono: "" }],
-  },
-];
 
 const ESTADOS = {
   solicitado: { label: "Pendiente de coordinación", short: "Pendiente", color: C.blue, soft: C.blueL, border: C.blueB },
@@ -868,9 +835,15 @@ function CoordinationModal({ row, mode, profile, onClose, onSaved }) {
     setSaving(true);
     try {
       const payload = { transportes: resources, fecha: date, hora: time, mensaje: message.trim() };
-      if (mode === "confirm") await confirmarMovimiento(row.id, payload, profile);
-      else await proponerFechaMovimiento(row.id, payload, profile);
-      toast.success(mode === "confirm" ? "Movimiento confirmado." : "Nueva fecha enviada al solicitante.");
+      if (mode === "confirm") {
+        await confirmarMovimiento(row.id, payload, profile);
+        toast.success("Movimiento confirmado.");
+      } else {
+        const propuesta = await proponerFechaMovimiento(row.id, payload, profile);
+        const enviada = await notificarPropuestaWhatsApp(propuesta);
+        if (enviada) toast.success("Fecha propuesta. Aviso enviado por WhatsApp.");
+        else toast.info("Fecha propuesta guardada en el calendario. El aviso por WhatsApp no se pudo enviar.");
+      }
       onSaved();
     } catch (error) {
       toast.error(error.message || "No se pudo actualizar el movimiento.");

@@ -32,7 +32,8 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient, SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { sendText } from "../_shared/whatsapp.ts";
+import { botonesPropuesta } from "../_shared/propuestaLogistica.ts";
+import { sendReplyButtons, sendTemplate, sendText } from "../_shared/whatsapp.ts";
 import {
   assertComprasAvisoAccess,
   assertPurchaseRequestAccess,
@@ -76,8 +77,8 @@ serve(async (req) => {
   let body: any;
   try { body = await req.json(); } catch { return new Response("Invalid JSON", { status: 400 }); }
 
-  const { requestId, avisoId, eventType, payload = {} } = body;
-  if ((!requestId && !avisoId) || !eventType) {
+  const { requestId, avisoId, movimientoId, eventType, payload = {} } = body;
+  if ((!requestId && !avisoId && !movimientoId) || !eventType) {
     return new Response(JSON.stringify({ error: "requestId/avisoId y eventType requeridos" }), {
       status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
@@ -86,6 +87,40 @@ serve(async (req) => {
   try {
     const admin = supa();
     const auth = await authenticateFunctionRequest(req, admin, { allowServiceRole: true });
+    if (movimientoId) {
+      if (eventType !== "fecha_propuesta") throw new ResponseError("Evento logístico inválido", 400);
+      if (!auth.userId || !(auth.profile?.is_admin || ["admin", "compras"].includes(auth.profile?.role || ""))) {
+        throw new ResponseError("Sin permiso para coordinar movimientos", 403);
+      }
+      const { data: row, error } = await admin.from("calendario_eventos")
+        .select("id,carga,obra,created_by,fecha_propuesta,hora_propuesta,propuesta_at,propuesta_mensaje")
+        .eq("id", movimientoId).eq("clase", "solicitud_logistica").eq("estado", "fecha_propuesta")
+        .eq("propuesta_por", auth.userId).eq("propuesta_at", body.propuestaAt).maybeSingle();
+      if (error) throw error;
+      if (!row) throw new ResponseError("La propuesta cambió", 409);
+      const { data: phone, error: phoneError } = await admin.from("user_phones").select("phone")
+        .eq("user_id", row.created_by).not("verified_at", "is", null).maybeSingle();
+      if (phoneError) throw phoneError;
+      if (phone?.phone) {
+        const buttons = botonesPropuesta(row);
+        const viaje = [row.carga, row.obra, row.propuesta_mensaje].filter(Boolean).join(" · ").replace(/\s+/g, " ").slice(0, 750);
+        const fecha = [row.fecha_propuesta.split("-").reverse().join("/"), row.hora_propuesta?.slice(0, 5)].filter(Boolean).join(" a las ");
+        const template = Deno.env.get("WHATSAPP_LOGISTICA_PROPUESTA_TEMPLATE");
+        if (template) {
+          // Plantilla aprobada: cuerpo con viaje y fecha, luego dos respuestas rápidas.
+          await sendTemplate(phone.phone, template, Deno.env.get("WHATSAPP_LOGISTICA_PROPUESTA_LANG") || "es_AR", [
+            { type: "body", parameters: [viaje, fecha].map(text => ({ type: "text", text })) },
+            ...buttons.map((button, index) => ({ type: "button", sub_type: "quick_reply", index: String(index),
+              parameters: [{ type: "payload", payload: button.reply.id }] })),
+          ]);
+        } else {
+          await sendReplyButtons(phone.phone, `Compras propone el ${fecha} para ${viaje}. ¿Te sirve?`, buttons);
+        }
+      }
+      return new Response(JSON.stringify({ ok: true, sent: phone?.phone ? 1 : 0 }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
     if (requestId) {
       if (!REQUEST_EVENTS.has(String(eventType))) throw new ResponseError("Evento de pedido invalido", 400);
       await assertPurchaseRequestAccess(admin, String(requestId), auth);

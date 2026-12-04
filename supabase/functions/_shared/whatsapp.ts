@@ -130,3 +130,10 @@ export async function markRead(messageId: string): Promise<void> {
     }),
   }).catch(() => { /* no bloquea si falla */ });
 }
+
+export async function sendReplyButtons(to: string, body: string, buttons: unknown[]) {
+  return await postGraph("sendReplyButtons", {
+    messaging_product: "whatsapp", to, type: "interactive",
+    interactive: { type: "button", body: { text: body }, action: { buttons } },
+  });
+}

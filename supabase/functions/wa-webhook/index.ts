@@ -1,3 +1,5 @@
+import { puedeSolicitar, prepararMovimiento, solicitaLogistica } from "../_shared/waLogistica.ts";
+import { leerDecision, responderPropuesta } from "../_shared/propuestaLogistica.ts";
 // WhatsApp Cloud API webhook receiver — bot conversacional.
 // Recibe: GET (verify) y POST (mensajes). Para mensajes vinculados:
 //   - texto / botón / interactivo
@@ -198,6 +200,19 @@ async function handleEvent(body: any): Promise<void> {
   }
 
   // 2) Comandos rápidos
+  const decision = leerDecision(msg.interactive?.button_reply?.id || msg.button?.payload);
+  if (decision) {
+    let respuesta: string;
+    try {
+      respuesta = await responderPropuesta(db, profile, decision);
+    } catch (error) {
+      console.error("[wa-webhook] error al responder propuesta", error);
+      respuesta = "No pude verificar si se guardó tu respuesta. Podés volver a tocar el botón para comprobarlo.";
+    }
+    await sendText(from, respuesta);
+    return;
+  }
+
   const lower = inputText.trim().toLowerCase();
   if (/^(menu|ayuda|help|\?)\b/i.test(lower)) {
     await sendHelp(from, profile.username);
@@ -222,7 +237,7 @@ async function handleEvent(body: any): Promise<void> {
   // arrancamos de cero para no tomar un "hola" como corrección de algo viejo.
   const STALE_MS = 30 * 60 * 1000;
   const lastAt = convo?.last_message_at ? new Date(convo.last_message_at).getTime() : 0;
-  const stale = lastAt > 0 && Date.now() - lastAt > STALE_MS;
+  const stale = convo?.user_id !== profile.id || (lastAt > 0 && Date.now() - lastAt > STALE_MS);
 
   const state = stale ? "idle" : (convo?.state || "idle");
   const ctx = (stale ? {} : (convo?.context || {})) as {
@@ -231,6 +246,8 @@ async function handleEvent(body: any): Promise<void> {
     photo_urls?: string[];
     photo_media_ids?: string[];
     pending_input?: PendingBotInput;
+    aclaracion_logistica?: string;
+    logistica?: boolean;
   };
   const history: HistoryTurn[] = Array.isArray(ctx.history) ? ctx.history : [];
   const photoUrls: string[] = Array.isArray(ctx.photo_urls) ? ctx.photo_urls : [];
@@ -247,7 +264,25 @@ async function handleEvent(body: any): Promise<void> {
 
   // 4) Esperando confirmación de un draft → manejar sí/no/correcciones
   if (state === "awaiting_confirm" && ctx.draft) {
-    await handleConfirmation(db, from, profile, inputText, ctx.draft, history, photoUrls, photoMediaIds, messages);
+    let respuesta = inputText;
+    const audio = msg.audio || msg.voice;
+    if (audio?.id && !respuesta) {
+      try {
+        const { blob, mimeType } = await downloadMedia(audio.id);
+        respuesta = await transcribeAudio(blob, mimeType);
+      } catch {
+        await sendText(from, "No pude leer el audio. Reenviámelo o escribime la corrección.");
+        return;
+      }
+    }
+    const pedidoAnteriorDeFlete = history.some(turn => turn.role === "user" && solicitaLogistica(turn.content));
+    if (ctx.draft.intent !== "logistica" && (solicitaLogistica(respuesta) ||
+      (pedidoAnteriorDeFlete && classifyDraftReply(respuesta) === "confirm"))) {
+      await handleConversationTurn(db, from, profile, [{ type: "text", text: { body: respuesta } }],
+        history, photoUrls, photoMediaIds, undefined, true);
+      return;
+    }
+    await handleConfirmation(db, from, profile, respuesta, ctx.draft, history, photoUrls, photoMediaIds, messages, ctx.aclaracion_logistica);
     return;
   }
 
@@ -259,7 +294,7 @@ async function handleEvent(body: any): Promise<void> {
   }
 
   // 5) Default: turno conversacional con LLM
-  await handleConversationTurn(db, from, profile, messages, history, photoUrls, photoMediaIds, ctx.pending_input);
+  await handleConversationTurn(db, from, profile, messages, history, photoUrls, photoMediaIds, ctx.pending_input, ctx.logistica);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -301,7 +336,7 @@ async function handleUnbound(db: SupabaseClient, from: string, text: string): Pr
   if (error) { console.error(error); await sendText(from, "❌ Error guardando la vinculación."); return; }
   const username = (pending as any).profiles?.username || "usuario";
   await sendText(from,
-    `✅ Listo, ${username}. Estás conectado.\n\nMandame lo que necesitás pedir a compras. Podés mandar texto, foto, audio, o link de Mercado Libre. Si me falta info te voy a preguntar antes de armar el pedido.`);
+    `✅ Listo, ${username}. Estás conectado.\n\nMandame lo que necesitás pedir a Compras o el movimiento que querés solicitar a Logística. Podés mandar texto, foto, audio, o link de Mercado Libre. Si me falta info te voy a preguntar antes de armar el pedido.`);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -311,7 +346,7 @@ async function sendHelp(to: string, username: string): Promise<void> {
   await sendText(to,
 `Hola ${username} 👋
 
-Puedo armarte pedidos para compras. Decime qué necesitás como si me lo contaras a un colega.
+Puedo armar pedidos, avisos a Compras y solicitudes de Logística. Por ejemplo, «necesito un flete de Gallus a Chubut para mañana, para retirar las mesadas del 52-27». Decime qué necesitás como si me lo contaras a un colega.
 
 Lo que entiendo:
 • Texto en cualquier formato
@@ -332,12 +367,13 @@ async function resetConversation(db: SupabaseClient, phone: string): Promise<voi
   });
 }
 
-async function claimConversationForCreation(db: SupabaseClient, phone: string): Promise<boolean> {
-  const { data, error } = await db.from("bot_conversations")
+async function claimConversationForCreation(db: SupabaseClient, phone: string, movimientoId?: string): Promise<boolean> {
+  let query = db.from("bot_conversations")
     .update({ state: "creating", last_message_at: new Date().toISOString() })
     .eq("phone", phone)
-    .eq("state", "awaiting_confirm")
-    .select("phone")
+    .eq("state", "awaiting_confirm");
+  if (movimientoId) query = query.eq("context->draft->>movimientoId", movimientoId);
+  const { data, error } = await query.select("phone")
     .maybeSingle();
   if (error) throw error;
   return Boolean(data?.phone);
@@ -436,6 +472,7 @@ async function handleConversationTurn(
   existingPhotos: string[] = [],
   existingPhotoMediaIds: string[] = [],
   pendingInput?: PendingBotInput,
+  logisticaPendiente = false,
 ): Promise<void> {
   const msg = messages[0];
   // Armar input multimodal
@@ -476,6 +513,11 @@ async function handleConversationTurn(
     text = pendingInput.text;
   }
 
+  const logistica = logisticaPendiente || solicitaLogistica(text);
+  if (logistica && !puedeSolicitar(profile)) {
+    await sendText(from, "Tu perfil no tiene permiso para solicitar movimientos en Logística.");
+    return;
+  }
   input.text = text;
 
   const imageResult = await appendIncomingImagesToPhotos(
@@ -520,7 +562,7 @@ async function handleConversationTurn(
   // Llamar al LLM
   let resp: BotResponse;
   try {
-    resp = await chatWithBot(history, input, { projectCodes });
+    resp = await chatWithBot(history, input, { projectCodes, logistica });
   } catch (err) {
     console.error("[wa-webhook] chatWithBot error:", err);
     const status = err instanceof OpenRouterRequestError ? err.status : null;
@@ -534,6 +576,7 @@ async function handleConversationTurn(
         history,
         photo_urls: photoUrls,
         photo_media_ids: photoMediaIds,
+        logistica,
         pending_input: { text, had_images: hadImages },
       },
       last_message_at: new Date().toISOString(),
@@ -547,7 +590,14 @@ async function handleConversationTurn(
     return;
   }
 
-  if (resp.kind === "draft" && resp.draft) {
+  if (resp.draft?.intent === "logistica") {
+    if (!puedeSolicitar(profile)) {
+      await sendText(from, "Tu perfil no tiene permiso para solicitar movimientos en Logística.");
+      return;
+    }
+    resp.draft.movimientoId = crypto.randomUUID();
+    if (photoUrls.length) resp.message += "\nLas fotos se pueden adjuntar desde el calendario una vez creada la solicitud.";
+  } else if (resp.kind === "draft" && resp.draft) {
     const directEdit = applySimpleDraftEdit(text, resp.draft, projects ?? []);
     resp = directEdit ?? {
       ...resp,
@@ -567,7 +617,7 @@ async function handleConversationTurn(
       phone: from,
       user_id: profile.id,
       state: "gathering",
-      context: { history: newHistory, photo_urls: photoUrls, photo_media_ids: photoMediaIds },
+      context: { history: newHistory, logistica, photo_urls: photoUrls, photo_media_ids: photoMediaIds },
       last_message_at: new Date().toISOString(),
     });
     await sendText(from, resp.message);
@@ -578,7 +628,7 @@ async function handleConversationTurn(
   const draft = resp.draft!;
   const projectId = matchProjectId(projects ?? [], draft.project_code);
 
-  await db.from("bot_conversations").upsert({
+  const { error: draftError } = await db.from("bot_conversations").upsert({
     phone: from,
     user_id: profile.id,
     state: "awaiting_confirm",
@@ -586,7 +636,12 @@ async function handleConversationTurn(
     last_message_at: new Date().toISOString(),
   });
 
-  await sendText(from, withDraftActions(resp.message));
+  if (draftError) {
+    await sendText(from, "No pude guardar el borrador. Reenviame el movimiento o pedido para intentarlo de nuevo.");
+    return;
+  }
+
+  await sendText(from, withDraftActions(resp.message, draft));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -602,9 +657,24 @@ async function handleConfirmation(
   photoUrls: string[] = [],
   photoMediaIds: string[] = [],
   messages: any[] = [],
+  aclaracionLogistica?: string,
 ): Promise<void> {
   const t = text.trim().toLowerCase();
-  const replyKind = classifyDraftReply(text);
+  const logistics = draft.intent === "logistica";
+  if (logistics && !puedeSolicitar(profile)) {
+    await sendText(from, "Tu perfil no tiene permiso para solicitar movimientos en Logística.");
+    return;
+  }
+  if (logistics && messages.some(m => m.image) && !t) {
+    await sendText(from, "Podés adjuntar fotos desde el calendario una vez creada la solicitud. El borrador sigue pendiente.");
+    return;
+  }
+  const replyKind = logistics && !/^(?:sí|si|no|no gracias|sí por favor|sí confirmo|dale|ok|confirmo|confirmar|mandalo|listo|👍|✅)[.! ]*$/iu.test(t)
+    ? "other" : classifyDraftReply(text);
+  if (logistics && aclaracionLogistica && replyKind === "confirm") {
+    await sendText(from, aclaracionLogistica);
+    return;
+  }
   const incomingImages = await appendIncomingImagesToPhotos(db, profile, messages, photoUrls, photoMediaIds, false);
   const nextPhotoUrls = incomingImages.photoUrls;
   const nextPhotoMediaIds = incomingImages.photoMediaIds;
@@ -630,12 +700,29 @@ async function handleConfirmation(
     let claimed = false;
     let persisted = false;
     try {
-      claimed = await claimConversationForCreation(db, from);
+      claimed = await claimConversationForCreation(db, from, draft.movimientoId);
       if (!claimed) {
         await sendText(from, "La confirmación ya se está procesando. No voy a crear un pedido duplicado.");
         return;
       }
 
+      if (logistics) {
+        const result = prepararMovimiento(draft.movimiento);
+        if (result.kind === "question") {
+          await restoreAwaitingConfirmation(db, from);
+          await sendText(from, result.message);
+          return;
+        }
+        const id = draft.movimientoId;
+        if (!id) throw new Error("Falta identificador del borrador logístico");
+        const { error } = await db.from("calendario_eventos")
+          .upsert({ ...result.payload(profile), id }, { onConflict: "id", ignoreDuplicates: true });
+        if (error) throw error;
+        persisted = true;
+        await resetConversation(db, from);
+        await sendText(from, `Movimiento solicitado. Compras coordina la fecha y el transporte.\nhttps://klasea-stock.vercel.app/calendario?open=${id}`);
+        return;
+      }
       if (draft.intent === "aviso") {
         const aviso = await createAvisoFromBot(db, profile, from, draft);
         persisted = true;
@@ -688,7 +775,7 @@ async function handleConfirmation(
   const activeProjects = projects ?? [];
   const projectCodes = activeProjects.map((p: any) => p.codigo).filter(Boolean);
 
-  const directEdit = applySimpleDraftEdit(text, draft, activeProjects);
+  const directEdit = logistics ? null : applySimpleDraftEdit(text, draft, activeProjects);
   let resp: BotResponse;
   try {
     resp = directEdit ?? (await reviseDraftWithBot(history, draft, text, { projectCodes }));
@@ -705,32 +792,25 @@ async function handleConfirmation(
   const assistantTurn = { role: "assistant" as const, content: resp.message };
   const newHistory: HistoryTurn[] = [...history, userTurn, assistantTurn].slice(-MAX_HISTORY);
 
-  if (resp.kind === "question") {
-    await db.from("bot_conversations").upsert({
-      phone: from,
-      user_id: profile.id,
-      state: "awaiting_confirm",
-      context: { history: newHistory, draft, photo_urls: nextPhotoUrls, photo_media_ids: nextPhotoMediaIds },
-      last_message_at: new Date().toISOString(),
-    });
-    await sendText(from, resp.message);
+  const nextDraft = resp.draft ?? draft;
+  const projectId = matchProjectId(activeProjects, nextDraft.project_code) || draft.project_id || null;
+  const savedDraft = { ...nextDraft, project_id: projectId, ...(logistics ? { movimientoId: crypto.randomUUID() } : {}) };
+  const question = resp.kind === "question";
+  const message = logistics || question ? resp.message : ensureDescriptionVisible(resp.message, savedDraft);
+  const change = {
+    context: { history: newHistory, draft: savedDraft, photo_urls: nextPhotoUrls, photo_media_ids: nextPhotoMediaIds,
+      aclaracion_logistica: logistics && question ? message : undefined },
+    last_message_at: new Date().toISOString(),
+  };
+  let update = db.from("bot_conversations").update(change)
+    .eq("phone", from).eq("user_id", profile.id).eq("state", "awaiting_confirm");
+  if (logistics) update = update.eq("context->draft->>movimientoId", draft.movimientoId);
+  const { data: updated, error } = await update.select("phone").maybeSingle();
+  if (error || !updated) {
+    await sendText(from, "El borrador cambió o no pude guardar la corrección. Revisá el último mensaje antes de confirmar.");
     return;
   }
-
-  const nextDraft = resp.draft!;
-  const projectId = matchProjectId(activeProjects, nextDraft.project_code) || draft.project_id || null;
-  const savedDraft = { ...nextDraft, project_id: projectId };
-  const message = ensureDescriptionVisible(resp.message, savedDraft);
-
-  await db.from("bot_conversations").upsert({
-    phone: from,
-    user_id: profile.id,
-    state: "awaiting_confirm",
-    context: { history: newHistory, draft: savedDraft, photo_urls: nextPhotoUrls, photo_media_ids: nextPhotoMediaIds },
-    last_message_at: new Date().toISOString(),
-  });
-
-  await sendText(from, withDraftActions(message));
+  await sendText(from, question ? message : withDraftActions(message, savedDraft));
 }
 
 function matchProjectId(projects: any[], code?: string | null): string | null {
@@ -853,7 +933,8 @@ function truncateText(value: string, max: number): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-function withDraftActions(message: string): string {
+function withDraftActions(message: string, draft?: ParsedPedido): string {
+  if (draft?.intent === "logistica") return message + "\n\nPodés corregir los datos, responder *sí* para solicitar el movimiento o *no* para descartarlo.";
   const clean = String(message || "")
     .replace(/\s*¿?confirm[aá]s\??\s*$/i, "")
     .replace(/\s*respond[eé]\s+\*?s[ií]\*?.*$/i, "")
