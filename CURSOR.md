@@ -219,7 +219,7 @@ Los cambios de esquema se hacen mediante migraciones nuevas y acotadas en `supab
 
 La historia local de migraciones y la base remota no siempre están perfectamente sincronizadas. Por eso:
 
-1. Inspeccioná el esquema y el uso real antes de escribir SQL.
+1. Inspeccioná el esquema y el uso real antes de escribir SQL. Para redefinir una función o un trigger, partí de `supabase/esquema-vivo/` (lo que corre en producción) y no de la última migración: varias se cambiaron a mano en la base.
 2. Creá una migración aislada con nombre y fecha claros.
 3. Revisá exactamente qué migraciones quedarían pendientes.
 4. No ejecutes un `db push` masivo a ciegas.
