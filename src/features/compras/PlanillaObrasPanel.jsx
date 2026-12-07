@@ -179,7 +179,11 @@ function conceptoAviso(items = []) {
   return `${cantidadItems} ${cantidadItems === 1 ? "producto" : "productos"}`;
 }
 
-function tituloAvisoSugerido(items = [], obras = []) {
+// A Compras sale un pedido por obra y la base le suma «· 52-26» a cada uno
+// cuando son varias: el título lleva sólo el ítem, sin «52-26 + 52-27», que
+// en la tarjeta de cada pedido confundía. Con una sola obra la base no suma
+// nada, así que el código va acá y todos quedan «ítem · obra».
+function tituloAvisoSugerido(items = [], obras = [], destino = "") {
   const activos = items.filter((item) => Number(item.cantidad) > 0);
   const concepto = conceptoAviso(activos.length ? activos : items);
   const codigos = [...new Set(
@@ -189,6 +193,7 @@ function tituloAvisoSugerido(items = [], obras = []) {
   )];
   const codigosFallback = obras.map((obra) => obra.codigo).filter(Boolean);
   const obrasTitulo = codigos.length ? codigos : codigosFallback;
+  if (destino === "compras" && obrasTitulo.length > 1) return concepto;
   const resumenObras = obrasTitulo.length <= 3
     ? obrasTitulo.join(" + ")
     : `${obrasTitulo.slice(0, 3).join(" + ")} +${obrasTitulo.length - 3}`;
@@ -883,7 +888,7 @@ export default function PlanillaObrasPanel({ isMobile = false, onPedir, profile 
     setAvisoPreparacion({
       destino,
       lote: crypto.randomUUID(),
-      titulo: tituloAvisoSugerido(items, obrasObjetivo),
+      titulo: tituloAvisoSugerido(items, obrasObjetivo, destino),
       tituloManual: false,
       observaciones: paraCompras
         ? `Pedido para ${codigos.join(", ")} creado desde la planilla de ${linea}.`
@@ -904,7 +909,7 @@ export default function PlanillaObrasPanel({ isMobile = false, onPedir, profile 
       return {
         ...current,
         items,
-        titulo: current.tituloManual ? current.titulo : tituloAvisoSugerido(items, current.obras),
+        titulo: current.tituloManual ? current.titulo : tituloAvisoSugerido(items, current.obras, current.destino),
       };
     });
   }
@@ -2070,7 +2075,7 @@ export default function PlanillaObrasPanel({ isMobile = false, onPedir, profile 
                   type="button"
                   onClick={() => setAvisoPreparacion((current) => current ? ({
                     ...current,
-                    titulo: tituloAvisoSugerido(current.items, current.obras),
+                    titulo: tituloAvisoSugerido(current.items, current.obras, current.destino),
                     tituloManual: false,
                   }) : current)}
                   title="Volver a generar el título según los productos y cantidades"
