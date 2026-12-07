@@ -288,17 +288,20 @@ a.cmp-adj { text-decoration: none; }
 .cmp-visor .cerrar { position: fixed; top: 18px; right: 18px; width: 40px; height: 40px; }
 
 .cmp-item-alta { display: grid; grid-template-columns: minmax(0, 1fr) 84px 112px auto auto; gap: 8px; align-items: center; margin-bottom: 12px; padding: 10px; border: 1px solid var(--blue-border); border-radius: 12px; background: color-mix(in srgb, var(--blue-soft) 45%, transparent); }
-.cmp-items-det { display: grid; gap: 8px; }
-.cmp-item { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-solid); transition: border-color .15s; }
+.cmp-items-det { display: grid; gap: 8px; container: compra-items / inline-size; --cmp-item-tiene-fotos: 0; }
+.cmp-items-det:has(.cmp-foto-item-zoom) { --cmp-item-tiene-fotos: 1; }
+.cmp-item { --cmp-item-foto: 56px; --cmp-item-col-foto: calc(var(--cmp-item-tiene-fotos) * (var(--cmp-item-foto) + 12px)); min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--panel-solid); transition: border-color .15s; }
 .cmp-item:hover { border-color: var(--border-2); }
 .cmp-item.editando { border-color: var(--blue-border); }
-.cmp-item select.estado { min-height: 32px; padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--t); border-color: var(--t-borde); background: var(--t-soft); }
-.cmp-item > .cmp-estado { justify-self: start; }
-.cmp-item-producto { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
-.cmp-item-datos { min-width: 0; }
-.cmp-foto-item-zoom { flex: none; padding: 0; border: 0; border-radius: 8px; background: none; cursor: zoom-in; }
+.cmp-item-principal { display: grid; grid-template-columns: var(--cmp-item-col-foto) minmax(0, 1fr) auto; grid-template-areas: "foto datos controles"; align-items: center; }
+.cmp-item-datos { grid-area: datos; min-width: 0; overflow-wrap: anywhere; }
+.cmp-item-titulo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.cmp-item-controles { grid-area: controles; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-inline-start: 12px; }
+.cmp-item select.estado { width: 136px; max-width: 100%; min-height: 32px; padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--t); border-color: var(--t-borde); background: var(--t-soft); }
+.cmp-foto-item-zoom { grid-area: foto; justify-self: start; display: block; width: var(--cmp-item-foto); height: var(--cmp-item-foto); box-sizing: border-box; padding: 2px; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--panel-2); cursor: zoom-in; }
+.cmp-foto-item-zoom:focus-visible, .cmp-item-archivos > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .cmp-foto-item-zoom:disabled { cursor: default; }
-.cmp-foto-item { display: block; width: 72px; height: 72px; object-fit: contain; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+.cmp-foto-item { display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; border-radius: 5px; }
 .cmp-foto-item-edicion { width: 30px; height: 30px; object-fit: contain; border-radius: 5px; }
 .cmp-item .nom { font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .cmp-item .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; font-size: 12px; color: var(--dim); }
@@ -307,7 +310,20 @@ a.cmp-adj { text-decoration: none; }
 .cmp-item .meta a { display: inline-flex; align-items: center; gap: 3px; color: var(--cyan); font-weight: 600; text-decoration: none; }
 .cmp-item .nota { font-style: italic; }
 .cmp-item .acc { display: flex; gap: 6px; }
-.cmp-item-editar { grid-column: 1 / -1; padding-top: 12px; border-top: 1px solid var(--border); }
+.cmp-item-archivos { margin: 4px 0 0 var(--cmp-item-col-foto); }
+.cmp-item-archivos > summary { display: flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%; min-height: 24px; color: var(--muted); font-size: 12px; font-weight: 600; list-style: none; cursor: pointer; }
+.cmp-item-archivos > summary::-webkit-details-marker { display: none; }
+.cmp-item-archivos > summary > svg { flex: none; }
+.cmp-item-archivos[open] > summary > svg:first-child { transform: rotate(90deg); }
+.cmp-item-archivos > section { margin-top: 8px; }
+.cmp-item-editar { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
+
+@container compra-items (max-width: 530px) {
+  .cmp-item { --cmp-item-foto: 48px; }
+  .cmp-item-principal { grid-template-areas: "foto datos datos" ". controles controles"; row-gap: 8px; }
+  .cmp-item-controles { justify-content: space-between; margin-inline-start: 0; }
+  .cmp-foto-item-zoom { align-self: start; }
+}
 .cmp-resumen-costos { display: grid; gap: 8px; max-width: 360px; }
 .cmp-envio { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel-solid); }
 .cmp-envio .nom { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -442,7 +458,6 @@ a.cmp-adj { text-decoration: none; }
 .cmp-lado-nota { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--t, var(--dim)); }
 .cmp-lado-tit .cmp-link { font-size: 12px; letter-spacing: 0; text-transform: none; }
 .cmp-det-tit .cmp-tag { margin-left: 8px; vertical-align: 4px; }
-.cmp-item .nom .cant { margin-left: 8px; vertical-align: 1px; font-weight: 500; }
 
 /* ── Caja chica ── */
 .cmp-caja { display: grid; gap: 14px; min-width: 0; }
@@ -870,9 +885,6 @@ a.cmp-adj { text-decoration: none; }
   .cmp-det-scroll { overflow: visible; padding: 14px 14px 18px; }
   .cmp-escribir { position: sticky; bottom: 0; z-index: 5; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--topbar); }
   .cmp-det-lado { overflow: visible; padding: 4px 14px 28px; }
-  .cmp-item { grid-template-columns: minmax(0, 1fr) auto; }
-  .cmp-foto-item { width: 56px; height: 56px; }
-  .cmp-item > select.estado, .cmp-item > .cmp-estado { grid-column: 1 / -1; justify-self: start; width: auto; }
   .cmp-item-alta { grid-template-columns: minmax(0, 1fr) 84px; }
   .cmp-item-alta > input:first-child { grid-column: 1 / -1; }
   .cmp-msg-burbuja { width: 92%; }

@@ -5,7 +5,7 @@ import { storageDownloadUrl } from '@/lib/attachmentDownload';
 import { documentLineScope, normalizeMaterialDocuments } from './productDocuments';
 import { saveMaterialDocumentLinks, uploadMaterialDocuments } from './materialDocumentsApi';
 
-export default function MaterialDocuments({ materialId, links = [], linea = null, editable = false, onChanged }) {
+export default function MaterialDocuments({ materialId, links = [], linea = null, editable = false, onChanged, showHeading = true }) {
   const input = useRef(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -28,7 +28,7 @@ export default function MaterialDocuments({ materialId, links = [], linea = null
   if (!editable && !files.length) return null;
   const button = { border: `1px solid ${C.b0}`, borderRadius: 7, padding: '6px 9px', background: C.s0, color: C.t1, cursor: 'pointer', fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 };
   return <section aria-label="Planos y archivos del producto" style={{ display: 'grid', gap: 8, minWidth: 0 }}>
-    <strong style={{ fontSize: 12, color: C.t1 }}>Planos y archivos {files.length ? `· ${files.length}` : ''}</strong>
+    {showHeading && <strong style={{ fontSize: 12, color: C.t1 }}>Planos y archivos {files.length ? `· ${files.length}` : ''}</strong>}
     {files.map(file => <div key={file.url} style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
       <FileText size={14} style={{ flexShrink: 0, color: C.blue }} />
       <a href={storageDownloadUrl(file.url, file.name) || file.url} target="_blank" rel="noopener noreferrer" download={file.name} title={`Descargar ${file.name}`} style={{ color: C.blue, fontSize: 12, overflowWrap: 'anywhere', flex: 1 }}>{file.name}{file.linea ? ` · K${file.linea}` : ''}</a>

@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Bell,
   BellOff,
+  ChevronRight,
   Copy,
   ExternalLink,
   File,
@@ -1229,28 +1230,21 @@ export default function PurchaseRequestDetail({ requestId, profile, users = [], 
                     const tono = ITEM_TONOS[item.status] || "neutro";
                     const isEditing = editingItem?.id === item.id;
                     const linkedAttachment = requestAttachments.find((attachment) => attachment.url === item.link_url);
+                    const documentLine = request.project?.codigo;
+                    const usaDocumentos = item.catalog_source !== "madera" && item.catalog_source !== "laminacion";
+                    const puedeAdjuntar = usaDocumentos && canEditItems && !!item.material_id;
+                    const archivos = usaDocumentos ? normalizeMaterialDocuments(item.product_links, documentLine) : [];
                     return (
                       <div key={item.id} className={`cmp-item${isEditing ? " editando" : ""}`}>
-                        {canEditItems ? (
-                          <select className="ui-input estado" data-tono={tono} value={item.status} onChange={(e) => handleUpdateItemStatus(item, e.target.value)} aria-label={`Estado de ${item.description}`}>
-                            {ITEM_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
-                          </select>
-                        ) : (
-                          <span className="cmp-estado" data-tono={tono}>{st.label}</span>
-                        )}
-                        <div className="cmp-item-producto">
+                        <div className="cmp-item-principal">
                           <FotoItemCompra urls={item.image_urls} nombre={item.description} onOpen={setOpenImage} className="cmp-foto-item" />
                           <div className="cmp-item-datos">
-                            <div className="nom">
-                              {item.description}
+                            <div className="cmp-item-titulo">
+                              <span className="nom">{item.description}</span>
                               {(item.quantity || item.unit) && <span className="cant">{item.quantity} {item.unit}</span>}
                             </div>
                             {manager && item.actual_amount != null && <div className="cmp-ayuda">Importe del ítem: <b className="mono">{fmtPesos(item.actual_amount)}</b></div>}
-                            {item.catalog_source !== "madera" && item.catalog_source !== "laminacion" && <div style={{ marginTop: 7, display: "grid", gap: 7 }}>
-                              <MaterialDocuments materialId={item.material_id} links={item.material_document_links || []} linea={request.project?.codigo} editable={canEditItems && !!item.material_id} onChanged={load} />
-                              <MaterialDocuments links={item.requirement_document_links || []} linea={request.project?.codigo} />
-                            </div>}
-                            {(item.received_quantity || item.supplier_description || item.supplier_code || item.supplier_components?.length > 0 || isHttpUrl(item.link_url) || item.notes || item.catalog_source === "panol") && (
+                            {(item.received_quantity || item.supplier_description || item.supplier_code || item.supplier_components?.length > 0 || isHttpUrl(item.link_url) || item.notes || (item.catalog_source === "panol" && item.material_id)) && (
                               <div className="meta">
                                 {/* Lo que realmente llegó: sin esto una entrega parcial se veía igual que una completa. */}
                                 {item.received_quantity && <span className="cmp-estado" data-tono={tono}>Llegó {item.received_quantity}</span>}
@@ -1269,16 +1263,32 @@ export default function PurchaseRequestDetail({ requestId, profile, users = [], 
                               </div>
                             )}
                           </div>
-                        </div>
-                        {canEditItems && (
-                          <div className="acc">
-                            <button type="button" className="cmp-btn-ic chico" onClick={() => (isEditing ? setEditingItem(null) : startEditItem(item))} title={isEditing ? "Cerrar" : "Editar ítem"} aria-label={isEditing ? "Cerrar edición" : `Editar ${item.description}`}>
-                              {isEditing ? <X size={14} /> : <Pencil size={13} />}
-                            </button>
-                            <button type="button" className="cmp-btn-ic chico peligro" onClick={() => handleDeleteItem(item.id)} title="Eliminar ítem" aria-label={`Eliminar ${item.description}`}>
-                              <Trash2 size={13} />
-                            </button>
+                          <div className="cmp-item-controles">
+                            {canEditItems ? (
+                              <>
+                                <select className="ui-input estado" data-tono={tono} value={item.status} onChange={(e) => handleUpdateItemStatus(item, e.target.value)} aria-label={`Estado de ${item.description}`}>
+                                  {ITEM_STATUSES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                                </select>
+                                <div className="acc">
+                                  <button type="button" className="cmp-btn-ic chico" onClick={() => (isEditing ? setEditingItem(null) : startEditItem(item))} title={isEditing ? "Cerrar" : "Editar ítem"} aria-label={isEditing ? "Cerrar edición" : `Editar ${item.description}`}>
+                                    {isEditing ? <X size={14} /> : <Pencil size={13} />}
+                                  </button>
+                                  <button type="button" className="cmp-btn-ic chico peligro" onClick={() => handleDeleteItem(item.id)} title="Eliminar ítem" aria-label={`Eliminar ${item.description}`}>
+                                    <Trash2 size={13} />
+                                  </button>
+                                </div>
+                              </>
+                            ) : (
+                              <span className="cmp-estado" data-tono={tono}>{st.label}</span>
+                            )}
                           </div>
+                        </div>
+                        {(puedeAdjuntar || archivos.length > 0) && (
+                          <details className="cmp-item-archivos">
+                            <summary><ChevronRight size={13} /><Paperclip size={13} /> {archivos.length ? `Planos y archivos (${archivos.length})` : "Adjuntar archivos"}</summary>
+                            <MaterialDocuments materialId={item.material_id} links={item.material_document_links || []} linea={documentLine} editable={puedeAdjuntar} onChanged={load} showHeading={false} />
+                            <MaterialDocuments links={item.requirement_document_links || []} linea={documentLine} showHeading={false} />
+                          </details>
                         )}
 
                         {isEditing && (
