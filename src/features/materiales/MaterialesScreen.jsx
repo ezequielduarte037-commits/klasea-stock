@@ -84,6 +84,7 @@ import { separarRecepcionesDeMatriz } from "./obra/recepcionesDeMatriz";
 import { sumarFueraDeMatriz } from "./obra/fueraDeMatriz";
 import PedidoObraModal from "./obra/PedidoObraModal";
 import { fotoDeFila, renglonParaCompras } from "./obra/pedidoCompras";
+import { primerRenglonPedible } from "./obra/renglonPedible";
 import CambioEstadoLoteModal from "./obra/CambioEstadoLoteModal";
 import { enParalelo, esInstalado, estadoParaGuardar } from "./obra/cambioEstadoLote";
 import { adicionalSnapshotKey, cantidadPedidoValida } from "./obra/adicionalObra";
@@ -5137,7 +5138,9 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
           // Link de compra, foto, código y la nota sin el texto que arma el sistema.
           ...renglonParaCompras(row, { proveedorAlternativo: esProveedorAlternativo(row.proveedor) }),
         });
-        const snapId = snapshotIdForOrderRow(row, saved);
+        // Sólo un renglón que todavía no llegó al pañol: lo retirado o en stock
+        // no vuelve a "pedido" (la base también lo frena).
+        const snapId = primerRenglonPedible(snapshotIdsForOrderRow(row, saved), saved);
         if (snapId) {
           touched.push(snapId);
           await updateObraSnapshotRows([snapId], {
