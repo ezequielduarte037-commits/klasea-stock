@@ -1,57 +1,19 @@
-// Horas extras por rango: compara lo trabajado contra la jornada esperada
-// (lun-vie / sábado configurables; domingo todo cuenta como extra).
+// Horas extras por rango, con el tramo del sábado al 100% y los feriados.
 import { useEffect, useMemo, useState } from "react";
 import { C } from "@/theme";
 import {
   addDays, diaSemana, downloadCsv, duracionMin, fetchMarcaciones, fmtFecha, fmtFechaCorta,
-  hhmm, hoyIso, minToHM, resumenFeriado, SEDES, timeToMin,
+  hhmm, hoyIso, minToHM, resumenFeriado, SEDES, timeToMin, tramosDelDia,
 } from "./api";
 import { BTN, Cargando, ErrorBox, GrupoBadge, INP, KpiCard, Td, Th } from "./ui";
 import { estadoDiaEspecial } from "./feriados";
+import { calcularExtras, EXTRA_DESDE, EXTRA_MINIMA_MIN, EXTRA_TOLERANCIA_MIN, INICIO_CONTEO, SABADO_100_DESDE } from "./horasExtras";
 import useFeriados from "./useFeriados";
 
-const EXTRA_DESDE = "16:00";
-const INICIO_CONTEO = "07:00";
-const EXTRA_MINIMA_MIN = 30;
-const EXTRA_BLOQUE_MIN = 30; // las extras se cuentan POR DÍA en bloques de media hora
-// Tolerancia para completar el bloque. Sin esto, fichar 17:59 en vez de 18:00
-// hacía perder media hora entera: 119 minutos caían al bloque de 90. Nadie
-// trabaja media hora menos por irse un minuto antes.
-const EXTRA_TOLERANCIA_MIN = 15;
+const SABADO_100 = "Sábado al 100%";
 
 function safeText(value) {
   return String(value ?? "").toLowerCase();
-}
-
-// Redondea las extras de un día a media hora, con 15 minutos de tolerancia para
-// COMPLETAR un bloque ya empezado: 105 min (17:45) y 119 (17:59) cuentan 120.
-//
-// La tolerancia no sirve para arrancar. Para la primera media hora hay que
-// hacerla entera: quedarse 15 minutos no es una hora extra. Recién con un bloque
-// cumplido empieza a valer el redondeo hacia arriba.
-function redondearExtra(min) {
-  const limpio = Math.max(0, min);
-  const bloques = Math.floor(limpio / EXTRA_BLOQUE_MIN);
-  if (bloques < 1) return 0;
-  const resto = limpio - bloques * EXTRA_BLOQUE_MIN;
-  const completa = resto >= EXTRA_BLOQUE_MIN - EXTRA_TOLERANCIA_MIN;
-  return (bloques + (completa ? 1 : 0)) * EXTRA_BLOQUE_MIN;
-}
-
-function extraOperativaMin(m) {
-  const entrada = timeToMin(m.entrada);
-  const salida = timeToMin(m.salida);
-  if (entrada == null || salida == null) return 0;
-  const dow = diaSemana(m.fecha);
-  const inicioConteo = timeToMin(INICIO_CONTEO) ?? 420;
-  let bruto;
-  if (dow === 6) bruto = Math.max(0, salida - Math.max(entrada, inicioConteo));
-  else if (dow === 0) bruto = 0;
-  else {
-    const desde = timeToMin(EXTRA_DESDE) ?? 975;
-    bruto = Math.max(0, salida - Math.max(entrada, desde));
-  }
-  return redondearExtra(bruto);
 }
 
 function nombreContratista(emp) {
@@ -93,7 +55,7 @@ function styleId(kind) {
   if (kind === "group") return 5;
   if (kind === "extra") return 6;
   if (kind === "empty") return 7;
-  if (kind === "feriado") return 8;
+  if (kind === "recargo") return 8;
   return 0;
 }
 
@@ -329,9 +291,8 @@ function exportStyledXlsx(filename, sheets) {
 }
 
 function buildExtrasSheet({ title, periodo, rows, includeJefe }) {
-  const headers = includeJefe
-    ? ["Fecha", "DNI", "Empleado", "Sede", "Jefe", "Entrada", "Salida", "Horas", "Horas extra", "Horas de feriado", "Observaciones"]
-    : ["Fecha", "DNI", "Empleado", "Sede", "Entrada", "Salida", "Horas", "Horas extra", "Horas de feriado", "Observaciones"];
+  const headers = ["Fecha", "DNI", "Empleado", "Sede", ...(includeJefe ? ["Jefe"] : []),
+    "Entrada", "Salida", "Horas", "Horas extra", SABADO_100, "Horas de feriado", "Observaciones"];
   const aoa = [];
   const kinds = [];
   const add = (row, kind = "normal") => {
@@ -342,7 +303,7 @@ function buildExtrasSheet({ title, periodo, rows, includeJefe }) {
   add(["Reporte de horas extra"], "title");
   add([`Hora de exportacion: ${new Date().toLocaleString("es-AR")}`], "meta");
   add([`Periodo: ${periodo}`], "meta");
-  add([`Extras L-V desde ${EXTRA_DESDE}, sábados desde ${INICIO_CONTEO}. Feriados por tiempo registrado, sin redondeo.`], "meta");
+  add([`Extras L-V desde ${EXTRA_DESDE}, sábados desde ${INICIO_CONTEO}. Sábados desde las ${SABADO_100_DESDE} al 100%. Recargos por tiempo registrado, sin redondeo.`], "meta");
   add([title], "section");
   add(headers, "header");
 
@@ -361,7 +322,7 @@ function buildExtrasSheet({ title, periodo, rows, includeJefe }) {
         row.sede,
       ];
       if (includeJefe) base.push(row.jefe);
-      base.push(row.entrada, row.salida, row.horas, row.extra, row.horasFeriado, row.obs);
+      base.push(row.entrada, row.salida, row.horas, row.extra, row.horasSabado100, row.horasFeriado, row.obs);
       add(base, row.kind ?? "extra");
     }
   }
@@ -377,19 +338,7 @@ function buildExtrasSheet({ title, periodo, rows, includeJefe }) {
       [4, 1, 4, headers.length],
       [5, 1, 5, headers.length],
     ],
-    cols: [
-      12,
-      14,
-      19,
-      62,
-      12,
-      ...(includeJefe ? [28] : []),
-      12,
-      12,
-      12,
-      14,
-      28,
-    ],
+    cols: [12, 14, 28, 12, ...(includeJefe ? [28] : []), 12, 12, 12, 14, 19, 19, 54],
   };
 }
 
@@ -430,24 +379,42 @@ export default function ExtrasTab({ empleados, contratistas }) {
       if (!emp || emp.ficha === false) continue;
       const dia = feriados.get(m.fecha);
       const feriado = dia?.tipo === "feriado" ? dia : null;
-      const { entrada, salida, min } = feriado ? resumenFeriado(m)
+      const dow = diaSemana(m.fecha);
+      const sabado = !feriado && dow === 6;
+      const requiereTramos = feriado || sabado;
+      const tramos = requiereTramos ? tramosDelDia(m.fichadas) : null;
+      const { entrada, salida, min } = requiereTramos ? resumenFeriado(m, tramos)
         : { entrada: m.entrada, salida: m.salida, min: duracionMin(m) };
-      if (min == null && !feriado) continue;
-      const extra = feriado ? 0 : extraOperativaMin(m);
+      if (min == null && !requiereTramos) continue;
+      const sabadoIncompleto = sabado && min == null;
+      const { extra, sabado100 } = calcularExtras({
+        diaSemana: dow,
+        entrada: min == null ? null : timeToMin(entrada),
+        salida: timeToMin(salida),
+        feriado,
+        ausencias: sabado && !m.editado_por ? tramos.ausencias.map(({ desde, hasta }) => ({
+          desde: timeToMin(desde), hasta: timeToMin(hasta),
+        })) : [],
+      });
       let row = map.get(emp.id);
-      if (!row) { row = { emp, dias: 0, totalMin: 0, extraMin: 0, feriadoMin: 0, feriadosIncompletos: 0, detalle: [] }; map.set(emp.id, row); }
+      if (!row) {
+        row = { emp, dias: 0, totalMin: 0, extraMin: 0, sabado100Min: 0, sabadosIncompletos: 0, feriadoMin: 0, feriadosIncompletos: 0, detalle: [] };
+        map.set(emp.id, row);
+      }
       row.dias += 1;
       row.totalMin += min ?? 0;
       row.extraMin += extra;
+      row.sabado100Min += sabado100;
+      if (sabadoIncompleto) row.sabadosIncompletos += 1;
       if (feriado) {
         if (min == null) row.feriadosIncompletos += 1;
         else row.feriadoMin += min;
       }
-      row.detalle.push({ key: m.id, fecha: m.fecha, min, extra, feriado, entrada, salida, sede: m.sede });
+      row.detalle.push({ key: m.id, fecha: m.fecha, min, extra, sabado100, sabadoIncompleto, feriado, entrada, salida, sede: m.sede });
     }
     return [...map.values()]
-      .filter(r => r.extraMin >= EXTRA_MINIMA_MIN || r.detalle.some(d => d.feriado))
-      .sort((a, b) => b.extraMin - a.extraMin || safeText(a.emp.nombre).localeCompare(safeText(b.emp.nombre), "es"));
+      .filter(r => r.extraMin >= EXTRA_MINIMA_MIN || r.sabado100Min > 0 || r.sabadosIncompletos > 0 || r.detalle.some(d => d.feriado))
+      .sort((a, b) => (b.extraMin + b.sabado100Min) - (a.extraMin + a.sabado100Min) || safeText(a.emp.nombre).localeCompare(safeText(b.emp.nombre), "es"));
   }, [marcas, cargandoFeriados, errorFeriados, feriados, empById, filtroSede]);
 
   const filtradas = useMemo(() => {
@@ -468,7 +435,9 @@ export default function ExtrasTab({ empleados, contratistas }) {
     if (!filtradas) return null;
     return {
       extra: filtradas.reduce((a, r) => a + r.extraMin, 0),
-      conExtra: filtradas.filter(r => r.extraMin >= EXTRA_MINIMA_MIN).length,
+      conExtra: filtradas.filter(r => r.extraMin >= EXTRA_MINIMA_MIN || r.sabado100Min > 0).length,
+      sabado100: filtradas.reduce((a, r) => a + r.sabado100Min, 0),
+      sabadosIncompletos: filtradas.reduce((a, r) => a + r.sabadosIncompletos, 0),
       feriado: filtradas.reduce((a, r) => a + r.feriadoMin, 0),
       feriadosIncompletos: filtradas.reduce((a, r) => a + r.feriadosIncompletos, 0),
     };
@@ -478,13 +447,13 @@ export default function ExtrasTab({ empleados, contratistas }) {
     if (!filtradas) return;
     downloadCsv(
       `horas_extras_${desde}_${hasta}.csv`,
-      ["DNI", "Nombre", "Sede", "Grupo", "Contratista", "Días", "Horas totales", "Horas extra", "Horas de feriado", "Fichadas incompletas en feriado"],
+      ["DNI", "Nombre", "Sede", "Grupo", "Contratista", "Días", "Horas totales", "Horas extra", "Horas de feriado", "Fichadas incompletas en feriado", SABADO_100, "Fichadas incompletas en sábado"],
       filtradas.map(r => [
         r.emp.dni, r.emp.nombre,
         filtroSede === "todas" ? "Todas" : filtroSede,
         r.emp.grupo === "casa" ? "Casa" : r.emp.grupo === "contratista" ? "Contratista" : "Sin asignar",
         r.emp.contratista?.nombre ?? "", r.dias, minToHM(r.totalMin), minToHM(r.extraMin),
-        minToHM(r.feriadoMin), r.feriadosIncompletos,
+        minToHM(r.feriadoMin), r.feriadosIncompletos, minToHM(r.sabado100Min), r.sabadosIncompletos,
       ]),
     );
   }
@@ -492,14 +461,14 @@ export default function ExtrasTab({ empleados, contratistas }) {
   function rowsEmpleado(r, includeJefe = false) {
     const out = [{
       kind: "group",
-      label: `${r.emp.nombre} · Extras ${minToHM(r.extraMin)} · Feriados ${minToHM(r.feriadoMin)}`,
+      label: `${r.emp.nombre} · Extras ${minToHM(r.extraMin)} · ${SABADO_100} ${minToHM(r.sabado100Min)} · Feriados ${minToHM(r.feriadoMin)}`,
     }];
     const detalles = [...r.detalle]
-      .filter(d => d.extra > 0 || d.feriado)
+      .filter(d => d.extra > 0 || d.sabado100 > 0 || d.sabadoIncompleto || d.feriado)
       .sort((a, b) => a.fecha.localeCompare(b.fecha));
     for (const d of detalles) {
       out.push({
-        kind: d.feriado ? "feriado" : "extra",
+        kind: d.feriado || d.sabado100 > 0 || d.sabadoIncompleto ? "recargo" : "extra",
         fecha: d.fecha,
         dni: r.emp.dni ?? "",
         empleado: r.emp.nombre ?? "",
@@ -508,10 +477,12 @@ export default function ExtrasTab({ empleados, contratistas }) {
         entrada: d.entrada ?? "",
         salida: d.salida ?? "",
         horas: d.min == null ? "" : minToHM(d.min),
-        extra: d.feriado ? "" : minToHM(d.extra),
+        extra: d.extra > 0 ? minToHM(d.extra) : "",
+        horasSabado100: d.sabado100 > 0 ? minToHM(d.sabado100) : "",
         horasFeriado: d.feriado && d.min != null ? minToHM(d.min) : "",
         obs: d.feriado ? `${estadoDiaEspecial(d.feriado, true, d.min == null)} · ${d.feriado.nombre}`
-          : d.extra < EXTRA_MINIMA_MIN ? "Suma por acumulado del periodo" : "",
+          : d.sabadoIncompleto ? "Fichada de sábado incompleta"
+            : d.sabado100 > 0 ? `${SABADO_100} desde las ${SABADO_100_DESDE}` : "",
       });
     }
     return out;
@@ -543,7 +514,8 @@ export default function ExtrasTab({ empleados, contratistas }) {
     }
 
     const periodo = `${fmtFecha(desde)} - ${fmtFecha(hasta)}`;
-    const sinAsignar = ordenadas.filter(row => row.emp.grupo !== "casa" && row.emp.grupo !== "contratista" && row.detalle.some(d => d.feriado))
+    const sinAsignar = ordenadas.filter(row => row.emp.grupo !== "casa" && row.emp.grupo !== "contratista"
+      && (row.sabado100Min > 0 || row.sabadosIncompletos > 0 || row.detalle.some(d => d.feriado)))
       .flatMap(r => rowsEmpleado(r));
     exportStyledXlsx(`horas_extras_${desde}_${hasta}.xlsx`, [
       { name: "Casa", ...buildExtrasSheet({ title: "GENTE DE LA CASA", periodo, rows: casaRows, includeJefe: false }) },
@@ -575,7 +547,7 @@ export default function ExtrasTab({ empleados, contratistas }) {
       </div>
 
       <div style={{ fontSize: 12, color: C.t2, margin: "-4px 0 14px", lineHeight: 1.6 }}>
-        Regla: lunes a viernes suma extra desde {EXTRA_DESDE}, sin importar si entro tarde. Antes de {INICIO_CONTEO} no cuenta para sabados. <strong>Las extras se cuentan por día en bloques de media hora.</strong> La primera media hora hay que hacerla completa (menos de 30 min no cuenta). A partir de ahí hay {EXTRA_TOLERANCIA_MIN} minutos de tolerancia para completar el bloque siguiente: 1h45 y 1h59 cuentan 2h, 1h40 cuenta 1h30. Se muestran personas con al menos {EXTRA_MINIMA_MIN} minutos extra.
+        Las extras comunes cuentan desde las {EXTRA_DESDE} de lunes a viernes y de {INICIO_CONTEO} a {SABADO_100_DESDE} los sábados. Se calculan en bloques de {EXTRA_MINIMA_MIN} minutos, con {EXTRA_TOLERANCIA_MIN} de tolerancia a partir del segundo bloque. Los sábados desde las {SABADO_100_DESDE} y los feriados se muestran por minuto trabajado.
       </div>
 
       {error && <ErrorBox error={error} />}
@@ -586,10 +558,10 @@ export default function ExtrasTab({ empleados, contratistas }) {
       {filtradas != null && (
         <>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 16 }}>
-            <KpiCard label="Horas extra del rango" value={minToHM(totales.extra)} color={totales.extra > 0 ? C.cyan : C.green} />
+            <KpiCard label="Horas extra comunes" value={minToHM(totales.extra)} color={totales.extra > 0 ? C.cyan : C.green} />
+            <KpiCard label={SABADO_100} value={minToHM(totales.sabado100)} color={C.red} sub={totales.sabadosIncompletos > 0 ? `${totales.sabadosIncompletos} fichadas incompletas` : `Desde las ${SABADO_100_DESDE}`} />
             <KpiCard label="Horas de feriado" value={minToHM(totales.feriado)} color={C.red} sub={totales.feriadosIncompletos > 0 ? `${totales.feriadosIncompletos} fichadas incompletas` : ""} />
-            <KpiCard label="Personas con extras" value={totales.conExtra} sub={`minimo ${EXTRA_MINIMA_MIN} min`} />
-            <KpiCard label="Corte L-V" value={EXTRA_DESDE} sub="sabado todo extra" />
+            <KpiCard label="Personas con extras" value={totales.conExtra} />
           </div>
 
           {filtradas.length === 0 ? (
@@ -600,7 +572,7 @@ export default function ExtrasTab({ empleados, contratistas }) {
                 <thead>
                   <tr>
                     <Th>Empleado</Th><Th>Grupo</Th>
-                    <Th right>Días</Th><Th right>Horas</Th><Th right>Extras</Th><Th right>Horas de feriado</Th><Th> </Th>
+                    <Th right>Días</Th><Th right>Horas</Th><Th right>Extras comunes</Th><Th right>{SABADO_100}</Th><Th right>Horas de feriado</Th><Th> </Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -632,6 +604,10 @@ function FilaExtra({ r, open, onToggle }) {
         <Td right mono color={r.extraMin > 0 ? C.cyan : C.t2} style={{ fontWeight: r.extraMin > 0 ? 600 : 400 }}>
           {minToHM(r.extraMin)}
         </Td>
+        <Td right mono color={r.sabado100Min > 0 || r.sabadosIncompletos > 0 ? C.red : C.t2}>
+          {minToHM(r.sabado100Min)}
+          {r.sabadosIncompletos > 0 && <div style={{ fontSize: 10 }}>{r.sabadosIncompletos} sin revisar</div>}
+        </Td>
         <Td right mono color={r.feriadoMin > 0 || r.feriadosIncompletos > 0 ? C.red : C.t2}>
           {minToHM(r.feriadoMin)}
           {r.feriadosIncompletos > 0 && <div style={{ fontSize: 10 }}>{r.feriadosIncompletos} sin revisar</div>}
@@ -640,19 +616,24 @@ function FilaExtra({ r, open, onToggle }) {
       </tr>
       {open && (
         <tr>
-          <td colSpan={7} style={{ padding: "4px 12px 12px", borderBottom: `1px solid ${C.b0}`, background: "rgba(255,255,255,0.015)" }}>
+          <td colSpan={8} style={{ padding: "4px 12px 12px", borderBottom: `1px solid ${C.b0}`, background: "rgba(255,255,255,0.015)" }}>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {r.detalle.map(d => (
+              {r.detalle.map(d => {
+                const resaltado = d.feriado || d.sabado100 > 0 || d.sabadoIncompleto;
+                return (
                 <div key={d.key} title={d.feriado?.nombre} style={{
                   fontSize: 11, fontFamily: C.mono, padding: "4px 9px", borderRadius: 6,
-                  background: d.feriado ? C.redL : d.extra > 0 ? "rgba(34,211,238,0.08)" : C.s0,
-                  border: `1px solid ${d.feriado ? C.redB : d.extra > 0 ? "rgba(34,211,238,0.25)" : C.b0}`,
-                  color: d.feriado ? C.red : d.extra > 0 ? C.cyan : C.t2,
+                  background: resaltado ? C.redL : d.extra > 0 ? "rgba(34,211,238,0.08)" : C.s0,
+                  border: `1px solid ${resaltado ? C.redB : d.extra > 0 ? "rgba(34,211,238,0.25)" : C.b0}`,
+                  color: resaltado ? C.red : d.extra > 0 ? C.cyan : C.t2,
                 }}>
-                  {fmtFechaCorta(d.fecha)} · {hhmm(d.entrada) || "—"}{d.salida ? `–${hhmm(d.salida)}` : " · sin salida"}{d.extra > 0 && ` (+${minToHM(d.extra)})`}
+                  {fmtFechaCorta(d.fecha)} · {hhmm(d.entrada) || "-"}{d.salida ? `-${hhmm(d.salida)}` : " · sin salida"}{d.extra > 0 && ` · ${minToHM(d.extra)} común`}
+                  {d.sabado100 > 0 && ` · ${minToHM(d.sabado100)} al 100%`}
+                  {d.sabadoIncompleto && " · Fichada incompleta"}
                   {d.feriado && ` · ${estadoDiaEspecial(d.feriado, true, d.min == null)}${d.min == null ? "" : ` · ${minToHM(d.min)}`}`}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </td>
         </tr>
