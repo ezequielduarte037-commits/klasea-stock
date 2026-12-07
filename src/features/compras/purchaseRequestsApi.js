@@ -3,6 +3,9 @@ import { mergeDocumentAttachments } from "@/features/materiales/productDocuments
 import { fotosDeMaterial, materialVariantImageUrl, urlsDeFoto } from "@/features/materiales/fotosMaterial";
 import { fetchDolarOficial } from "@/lib/dolarOficial";
 import { CATALOGO_SECUNDARIO, referenciasCompra } from "./costosCompra";
+import { normalizeAttachmentEntries } from "./purchaseAttachments.js";
+
+export { normalizePurchaseRequestAttachments } from "./purchaseAttachments.js";
 
 export const PURCHASE_PHOTOS_BUCKET = "purchase-request-photos";
 
@@ -127,25 +130,6 @@ export function validatePurchaseAttachment(file) {
   return file;
 }
 
-function normalizeAttachmentEntries(value) {
-  let entries = value;
-  if (typeof entries === "string") {
-    try { entries = JSON.parse(entries); }
-    catch { return []; }
-  }
-  if (!Array.isArray(entries)) return [];
-
-  return entries
-    .filter((item) => item && typeof item.url === "string" && /^https?:\/\//i.test(item.url))
-    .map((item) => ({
-      url: item.url,
-      path: String(item.path || ""),
-      name: String(item.name || "Archivo adjunto"),
-      type: String(item.type || "application/octet-stream"),
-      size: Number(item.size) || 0,
-    }));
-}
-
 export function isPurchaseManager(profile) {
   return !!profile?.is_admin || profile?.role === "admin" || profile?.role === "compras";
 }
@@ -209,24 +193,6 @@ export async function uploadPurchaseRequestPhoto(file, userId) {
 
 export function normalizeCommentAttachments(value) {
   return normalizeAttachmentEntries(value);
-}
-
-export function normalizePurchaseRequestAttachments(request = {}) {
-  const stored = normalizeAttachmentEntries(request.attachments);
-  if (stored.length) return stored;
-
-  const urls = Array.isArray(request.photo_urls) && request.photo_urls.length
-    ? request.photo_urls
-    : request.photo_url ? [request.photo_url] : [];
-  return urls
-    .filter((url) => typeof url === "string" && /^https?:\/\//i.test(url))
-    .map((url, index) => ({
-      url,
-      path: index === 0 ? String(request.photo_path || "") : "",
-      name: urls.length > 1 ? `Adjunto ${index + 1}` : "Adjunto del pedido",
-      type: "application/octet-stream",
-      size: 0,
-    }));
 }
 
 export async function uploadRequestCommentAttachments(requestId, files, userId) {
