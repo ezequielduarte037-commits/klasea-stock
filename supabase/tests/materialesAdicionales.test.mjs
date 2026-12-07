@@ -7,6 +7,7 @@ const db=new PGlite();
 const U='00000000-0000-0000-0000-000000000001',O='00000000-0000-0000-0000-000000000002',M='00000000-0000-0000-0000-000000000003',S='00000000-0000-0000-0000-000000000004';
 const migration=await readFile(new URL('../migrations/20261019140000_materiales_pedidos_adicionales_cantidad.sql',import.meta.url),'utf8');
 const reusaRenglon=await readFile(new URL('../migrations/20261119120000_pedido_adicional_reusa_renglon_de_matriz.sql',import.meta.url),'utf8');
+const fotosPedido=await readFile(new URL('../migrations/20261207120000_foto_pedido_adicional_obra.sql',import.meta.url),'utf8');
 await db.exec(`
  create role anon;create role authenticated;
  create schema auth;create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
@@ -32,6 +33,8 @@ await db.exec(migration);
 await db.exec(migration); // idempotencia de la instalación
 await db.exec(reusaRenglon);
 await db.exec(reusaRenglon);
+await db.exec('alter table purchase_request_items add column image_url text');
+await db.exec(fotosPedido);
 const q=async(sql,args=[]) => (await db.query(sql,args)).rows;
 const item=(quantity=4,snapshot_id=S)=>({snapshot_id,description:'LUZ DE PARRILLA',quantity,unit:'unidad',material_id:M,requisito_material_id:M,especificaciones:{color:'cálida'},supplier_components:[],notes:'Extra cockpit'});
 const pedir=async(items,token=crypto.randomUUID(),titulo='37-40 - Luces adicionales')=>(await q('select materiales_pedir_adicional_obra($1,$2,$3,$4,$5) as resultado',[O,titulo,JSON.stringify(items),JSON.stringify(items),token]))[0].resultado;
@@ -48,6 +51,19 @@ test('4 unidades adicionales preservan la unidad entregada y enlazan compra, fic
  assert.deepEqual(snap.especificaciones,{color:'cálida'});
  const [addon]=await q('select * from panol_obra_addons where obra_snapshot_id=$1',[snap.id]);assert.equal(Number(addon.cantidad),4);assert.equal(addon.material_id,M);
  assert.deepEqual((await q('select * from panol_obra_materiales_snapshot where id=$1',[S]))[0],original);
+});
+
+test('un adicional conserva la foto del renglón en Compras al crear o reutilizar la fila de obra',async()=>{
+ const image_url='https://example.com/luz-negra.jpg';
+ for(const snapshotId of [S,S2]){
+  const r=await pedir([{...item(2,snapshotId),image_url}]);
+  const [linea]=await q('select * from purchase_request_items where request_id=$1',[r.request.id]);
+  assert.equal(linea.image_url,image_url);
+  if(snapshotId===S){
+   const [addon]=await q('select a.imagen_url from panol_obra_addons a join panol_obra_materiales_snapshot s on s.id=a.obra_snapshot_id where s.purchase_request_item_id=$1',[linea.id]);
+   assert.equal(addon.imagen_url,image_url);
+  }
+ }
 });
 
 test('un reintento no crea otro pedido y otro envío sí genera un adicional independiente',async()=>{

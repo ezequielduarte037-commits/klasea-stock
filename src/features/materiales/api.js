@@ -1496,7 +1496,7 @@ export async function actualizarAddon(id, fields) {
 const PEDIDO_ESTADOS_EDITABLES = ["nuevo", "en_revision", "cotizando"];
 const RENGLON_ESTADOS_EDITABLES = ["", "pendiente", "pedido", "nuevo"];
 
-export async function reemplazarRenglonPedidoAdicional(itemId, { descripcion, descripcionAnterior = "", materialId = null, materialAnteriorId = null, cantidad, unidad, linkUrl } = {}) {
+export async function reemplazarRenglonPedidoAdicional(itemId, { descripcion, descripcionAnterior = "", materialId = null, materialAnteriorId = null, cantidad, unidad, linkUrl, imageUrl = null } = {}) {
   if (!itemId) throw new Error("Falta el renglón del pedido.");
   const nombre = String(descripcion || "").trim();
   if (!nombre) throw new Error("El producto necesita un nombre.");
@@ -1517,6 +1517,10 @@ export async function reemplazarRenglonPedidoAdicional(itemId, { descripcion, de
   const patch = { description: nombre };
   if (materialId) {
     patch.material_id = materialId;
+    if (materialId !== item.material_id) {
+      patch.image_url = imageUrl;
+      patch.image_path = null;
+    }
     if (!item.requisito_material_id || item.requisito_material_id === (materialAnteriorId || item.material_id)) {
       patch.requisito_material_id = materialId;
     }

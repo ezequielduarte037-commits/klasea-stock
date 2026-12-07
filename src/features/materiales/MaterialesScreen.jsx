@@ -83,7 +83,7 @@ import PanelConsumiblesDeObra from "./obra/PanelConsumiblesDeObra";
 import { separarRecepcionesDeMatriz } from "./obra/recepcionesDeMatriz";
 import { sumarFueraDeMatriz } from "./obra/fueraDeMatriz";
 import PedidoObraModal from "./obra/PedidoObraModal";
-import { renglonParaCompras } from "./obra/pedidoCompras";
+import { fotoDeFila, renglonParaCompras } from "./obra/pedidoCompras";
 import CambioEstadoLoteModal from "./obra/CambioEstadoLoteModal";
 import { enParalelo, esInstalado, estadoParaGuardar } from "./obra/cambioEstadoLote";
 import { adicionalSnapshotKey, cantidadPedidoValida } from "./obra/adicionalObra";
@@ -153,7 +153,6 @@ import {
   extractBrandsFromTitle,
   cleanTitleBrands,
   materialVariants,
-  materialVariantImageUrl,
   prepareMaterialDraftForSave,
   findCleanupCandidates,
   findDuplicateGroups,
@@ -2371,7 +2370,7 @@ function addonPayloadFromMaterial(material, { cantidad, tipo = "adicional", obse
     proveedor_id: material?.proveedor_id || null,
     precio_unitario: material?.precio_unitario ?? material?.ultimo_precio?.precio_unitario ?? null,
     moneda: material?.moneda || material?.ultimo_precio?.moneda || null,
-    imagen_url: imagenUrl || material?.imagen_url || null,
+    imagen_url: fotoDeFila({ imagen_url: imagenUrl, material }),
     links: normalizeMaterialLinks(material?.links),
     codigo_barra: material?.codigo_barra || null,
     variantes: normalizeVariantList(material?.variantes),
@@ -2577,6 +2576,7 @@ function ObraAddonModal({ open, obra, obras = [], addon = null, materiales = [],
       cantidad: payload.cantidad,
       unidad: payload.unidad,
       linkUrl: link,
+      imageUrl: payload.imagen_url,
     });
   }
 
@@ -4827,7 +4827,7 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
   const orderRows = useMemo(() => {
     const base = selected.size ? visibleRows.filter((r) => selected.has(r.id)) : visibleRows;
     return base.map((r) => {
-      const material = r.producto || r.material || null;
+      const material = r.producto || r.material || materialById.get(r.materialId) || null;
       const proveedor = r.proveedor;
       const supplierTerms = supplierTermsForMaterial(material, { proveedor });
       return {
@@ -4841,6 +4841,7 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
         material,
         links: r.links || [],
         imagen_url: r.imagen_url || "",
+        variante: r.variante || "",
         productoEstandar: !!r.productoEstandar,
         productoPorObra: r.productoPorObra === true,
         esRequisito: !!r.esRequisito,
@@ -4865,7 +4866,7 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
         obs: [r.bucket.key !== "base" ? r.bucket.label : "", r.esRequisito ? `Requisito: ${r.requisitoDescripcion || r.descripcion}` : "", productSpecsNote(r.especificaciones), r.obs].filter(Boolean).join(" · "),
       };
     });
-  }, [visibleRows, selected]);
+  }, [visibleRows, selected, materialById]);
   const productosPendientesOrden = useMemo(
     () => orderRows.filter(filaPideDefinirProducto),
     [orderRows],
@@ -5090,7 +5091,7 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
             especificaciones:normalizeProductSpecs(row.especificaciones),
             proveedor:row.proveedor,codigo:row.codigo,categoria_id:row.material?.categoria_id||null,
             precio_unitario:row.precio?.amount??null,moneda:row.precio?.moneda||null,
-            notes:compras.notes,
+            notes:compras.notes,image_url:compras.image_url,
             ...(row.material?supplierSnapshotForMaterial(row.material,{proveedor:row.proveedor}):{}),
             supplier_code:compras.supplier_code,
           };}),
@@ -5791,7 +5792,7 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
     const cant = cantidadesDeFila(row);
     const status = estadoMetaDeFila(row);
     const material = row.material || materialById.get(row.materialId);
-    const rowImageUrl = row.producto?.imagen_url || materialVariantImageUrl(material, row.variante) || String(row.imagen_url || material?.imagen_url || material?.imagenes?.[0]?.url || "").trim();
+    const rowImageUrl = fotoDeFila({ ...row, material });
     const action = accionDeFila(row);
     // Si la fila muestra el producto elegido, abajo va el requisito de matriz
     // que cubre ("Caja de piso Urben Alamo" / Requisito: Caja de piso).

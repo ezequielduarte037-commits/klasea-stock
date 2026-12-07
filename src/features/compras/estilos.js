@@ -294,6 +294,12 @@ a.cmp-adj { text-decoration: none; }
 .cmp-item.editando { border-color: var(--blue-border); }
 .cmp-item select.estado { min-height: 32px; padding: 0 6px; font-size: 12px; font-weight: 600; color: var(--t); border-color: var(--t-borde); background: var(--t-soft); }
 .cmp-item > .cmp-estado { justify-self: start; }
+.cmp-item-producto { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.cmp-item-datos { min-width: 0; }
+.cmp-foto-item-zoom { flex: none; padding: 0; border: 0; border-radius: 8px; background: none; cursor: zoom-in; }
+.cmp-foto-item-zoom:disabled { cursor: default; }
+.cmp-foto-item { display: block; width: 72px; height: 72px; object-fit: contain; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+.cmp-foto-item-edicion { width: 30px; height: 30px; object-fit: contain; border-radius: 5px; }
 .cmp-item .nom { font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
 .cmp-item .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; font-size: 12px; color: var(--dim); }
 .cmp-item .cant { font-family: "JetBrains Mono", monospace; font-size: 12px; color: var(--muted); padding: 1px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
@@ -865,6 +871,7 @@ a.cmp-adj { text-decoration: none; }
   .cmp-escribir { position: sticky; bottom: 0; z-index: 5; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: var(--topbar); }
   .cmp-det-lado { overflow: visible; padding: 4px 14px 28px; }
   .cmp-item { grid-template-columns: minmax(0, 1fr) auto; }
+  .cmp-foto-item { width: 56px; height: 56px; }
   .cmp-item > select.estado, .cmp-item > .cmp-estado { grid-column: 1 / -1; justify-self: start; width: auto; }
   .cmp-item-alta { grid-template-columns: minmax(0, 1fr) 84px; }
   .cmp-item-alta > input:first-child { grid-column: 1 / -1; }

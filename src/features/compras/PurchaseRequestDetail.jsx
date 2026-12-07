@@ -28,6 +28,7 @@ import {
 import { supabase } from "@/supabaseClient";
 import PortalProveedorActividad from "./PortalProveedorActividad";
 import CostosCompraModal from "./CostosCompraModal";
+import FotoItemCompra from "./FotoItemCompra";
 import { importeCompraValido } from "./costosCompra";
 import { useToast } from "@/components/ui/Toast";
 import { useConfirm } from "@/components/ui/ConfirmDialog";
@@ -191,7 +192,7 @@ function AttachmentCard({ attachment, onOpenImage }) {
   );
 }
 
-function ChatImageViewer({ attachment, onClose }) {
+function ImageViewer({ attachment, onClose }) {
   useEffect(() => {
     if (!attachment) return undefined;
     const onKeyDown = (event) => {
@@ -290,7 +291,7 @@ export default function PurchaseRequestDetail({ requestId, profile, users = [], 
   const [noExiste, setNoExiste] = useState(false);
   const [message, setMessage] = useState("");
   const [commentFiles, setCommentFiles] = useState([]);
-  const [openChatImage, setOpenChatImage] = useState(null);
+  const [openImage, setOpenImage] = useState(null);
   const [sending, setSending] = useState(false);
   const [newFollowerId, setNewFollowerId] = useState("");
   const [items, setItems] = useState([]);
@@ -533,7 +534,10 @@ export default function PurchaseRequestDetail({ requestId, profile, users = [], 
       if (costos) {
         const result = await guardarCostosCompra(request.id, costos);
         data = result.request;
-        setItems(result.items);
+        setItems((prev) => {
+          const byId = new Map(prev.map((item) => [item.id, item]));
+          return result.items.map((item) => ({ ...byId.get(item.id), ...item }));
+        });
         // El total devuelto por la base es la suma definitiva de los renglones.
         patch.actual_amount = data.actual_amount;
       } else {
@@ -1180,7 +1184,7 @@ export default function PurchaseRequestDetail({ requestId, profile, users = [], 
             {requestAttachments.length > 0 && (
               <div className="cmp-adjuntos">
                 {requestAttachments.map((attachment, index) => (
-                  <AttachmentCard key={`${attachment.url}-${index}`} attachment={attachment} onOpenImage={setOpenChatImage} />
+                  <AttachmentCard key={`${attachment.url}-${index}`} attachment={attachment} onOpenImage={setOpenImage} />
                 ))}
               </div>
             )}
@@ -1234,35 +1238,37 @@ export default function PurchaseRequestDetail({ requestId, profile, users = [], 
                         ) : (
                           <span className="cmp-estado" data-tono={tono}>{st.label}</span>
                         )}
-                        <div style={{ minWidth: 0 }}>
-                          <div className="nom">
-                            {item.description}
-                            {(item.quantity || item.unit) && <span className="cant">{item.quantity} {item.unit}</span>}
-                          </div>
-                          {manager && item.actual_amount != null && <div className="cmp-ayuda">Importe del ítem: <b className="mono">{fmtPesos(item.actual_amount)}</b></div>}
-                          {item.catalog_source !== "madera" && item.catalog_source !== "laminacion" && <div style={{ marginTop: 7, display: "grid", gap: 7 }}>
-                            <MaterialDocuments materialId={item.material_id} links={item.material_document_links || []} linea={request.project?.codigo} editable={canEditItems && !!item.material_id} onChanged={load} />
-                            <MaterialDocuments links={item.requirement_document_links || []} linea={request.project?.codigo} />
-                          </div>}
-                          {(item.received_quantity || item.supplier_description || item.supplier_code || item.supplier_components?.length > 0 || isHttpUrl(item.image_url) || isHttpUrl(item.link_url) || item.notes || item.catalog_source === "panol") && (
-                            <div className="meta">
-                              {/* Lo que realmente llegó: sin esto una entrega parcial se veía igual que una completa. */}
-                              {item.received_quantity && <span className="cmp-estado" data-tono={tono}>Llegó {item.received_quantity}</span>}
-                              {item.catalog_source === "panol" && item.material_id && <span className="cmp-tag" data-tono="teal">Del catálogo</span>}
-                              {/* "> 0" y no el largo a secas: supplier_components vale [] por defecto y
-                                  {0 && …} React lo dibuja como un "0" suelto. */}
-                              {(item.supplier_description || item.supplier_components?.length > 0) && (
-                                <span className="prov" title="Así se copia e imprime para el proveedor">
-                                  Para el proveedor: {item.supplier_description || `${item.supplier_components.length} renglones desglosados`}
-                                </span>
-                              )}
-                              {/* El código solo, sin descripción del proveedor, se leía "0 renglones desglosados · C42377". */}
-                              {item.supplier_code && <span className="prov" title="Código con el que se pide">Cód. {item.supplier_code}</span>}
-                              {isHttpUrl(item.link_url) && <a href={storageDownloadUrl(item.link_url, linkedAttachment?.name) || item.link_url} target="_blank" rel="noreferrer" title={item.link_url}>{linkedAttachment ? <><Paperclip size={12} /> Descargar adjunto</> : <><ExternalLink size={12} /> Link de compra</>}</a>}
-                              {isHttpUrl(item.image_url) && <a href={item.image_url} target="_blank" rel="noreferrer"><ImageIcon size={12} /> Foto</a>}
-                              {item.notes && <span className="nota">{item.notes}</span>}
+                        <div className="cmp-item-producto">
+                          <FotoItemCompra urls={item.image_urls} nombre={item.description} onOpen={setOpenImage} className="cmp-foto-item" />
+                          <div className="cmp-item-datos">
+                            <div className="nom">
+                              {item.description}
+                              {(item.quantity || item.unit) && <span className="cant">{item.quantity} {item.unit}</span>}
                             </div>
-                          )}
+                            {manager && item.actual_amount != null && <div className="cmp-ayuda">Importe del ítem: <b className="mono">{fmtPesos(item.actual_amount)}</b></div>}
+                            {item.catalog_source !== "madera" && item.catalog_source !== "laminacion" && <div style={{ marginTop: 7, display: "grid", gap: 7 }}>
+                              <MaterialDocuments materialId={item.material_id} links={item.material_document_links || []} linea={request.project?.codigo} editable={canEditItems && !!item.material_id} onChanged={load} />
+                              <MaterialDocuments links={item.requirement_document_links || []} linea={request.project?.codigo} />
+                            </div>}
+                            {(item.received_quantity || item.supplier_description || item.supplier_code || item.supplier_components?.length > 0 || isHttpUrl(item.link_url) || item.notes || item.catalog_source === "panol") && (
+                              <div className="meta">
+                                {/* Lo que realmente llegó: sin esto una entrega parcial se veía igual que una completa. */}
+                                {item.received_quantity && <span className="cmp-estado" data-tono={tono}>Llegó {item.received_quantity}</span>}
+                                {item.catalog_source === "panol" && item.material_id && <span className="cmp-tag" data-tono="teal">Del catálogo</span>}
+                                {/* "> 0" y no el largo a secas: supplier_components vale [] por defecto y
+                                    {0 && …} React lo dibuja como un "0" suelto. */}
+                                {(item.supplier_description || item.supplier_components?.length > 0) && (
+                                  <span className="prov" title="Así se copia e imprime para el proveedor">
+                                    Para el proveedor: {item.supplier_description || `${item.supplier_components.length} renglones desglosados`}
+                                  </span>
+                                )}
+                                {/* El código solo, sin descripción del proveedor, se leía "0 renglones desglosados · C42377". */}
+                                {item.supplier_code && <span className="prov" title="Código con el que se pide">Cód. {item.supplier_code}</span>}
+                                {isHttpUrl(item.link_url) && <a href={storageDownloadUrl(item.link_url, linkedAttachment?.name) || item.link_url} target="_blank" rel="noreferrer" title={item.link_url}>{linkedAttachment ? <><Paperclip size={12} /> Descargar adjunto</> : <><ExternalLink size={12} /> Link de compra</>}</a>}
+                                {item.notes && <span className="nota">{item.notes}</span>}
+                              </div>
+                            )}
+                          </div>
                         </div>
                         {canEditItems && (
                           <div className="acc">
@@ -1299,8 +1305,8 @@ export default function PurchaseRequestDetail({ requestId, profile, users = [], 
                             <label className="cmp-campo c6"><span>Foto del producto</span>
                               <span className="cmp-drop" style={{ padding: "8px 12px" }}>
                                 <ImageIcon size={16} />
-                                <span style={{ flex: 1, minWidth: 0 }}><b>{editImageFile ? editImageFile.name : isHttpUrl(item.image_url) ? "Reemplazar la foto" : "Subir una foto"}</b></span>
-                                {isHttpUrl(item.image_url) && !editImageFile && <img src={item.image_url} loading="lazy" alt="" style={{ height: 30, borderRadius: 5 }} />}
+                                <span style={{ flex: 1, minWidth: 0 }}><b>{editImageFile ? editImageFile.name : item.image_urls?.length ? "Reemplazar la foto" : "Subir una foto"}</b></span>
+                                {!editImageFile && <FotoItemCompra urls={item.image_urls} nombre="" className="cmp-foto-item-edicion" />}
                                 <input type="file" accept="image/*" hidden onChange={(e) => setEditImageFile(e.target.files?.[0] || null)} />
                               </span>
                             </label>
@@ -1346,7 +1352,7 @@ export default function PurchaseRequestDetail({ requestId, profile, users = [], 
                           {comment.body && <p>{comment.body}</p>}
                           {adjuntos.length > 0 && (
                             <div className="cmp-adjuntos" style={{ marginTop: comment.body ? 8 : 0 }}>
-                              {adjuntos.map((a, index) => <AttachmentCard key={`${a.url}-${index}`} attachment={a} onOpenImage={setOpenChatImage} />)}
+                              {adjuntos.map((a, index) => <AttachmentCard key={`${a.url}-${index}`} attachment={a} onOpenImage={setOpenImage} />)}
                             </div>
                           )}
                         </div>
@@ -1677,7 +1683,7 @@ export default function PurchaseRequestDetail({ requestId, profile, users = [], 
         </Modal>
       )}
 
-      <ChatImageViewer attachment={openChatImage} onClose={() => setOpenChatImage(null)} />
+      <ImageViewer attachment={openImage} onClose={() => setOpenImage(null)} />
     </div>
   );
 }

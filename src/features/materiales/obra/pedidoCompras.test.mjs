@@ -61,6 +61,25 @@ test("el producto elegido manda sobre el requisito y el código del producto via
   assert.equal(renglonParaCompras({ supplierCode: "BAR-1", codigo: "C1" }).supplier_code, "BAR-1");
 });
 
+test("el pedido copia la foto del producto elegido aunque sólo esté en su galería", () => {
+  const row = {
+    producto: { imagen_url: "https://example.com/plano.dxf?download=1", imagenes: [{ url: "https://example.com/foto-producto.jpg" }] },
+    imagen_url: "https://example.com/foto-requisito.jpg",
+    material: { imagen_url: "https://example.com/foto-requisito.jpg" },
+  };
+  assert.equal(renglonParaCompras(row).image_url, "https://example.com/foto-producto.jpg");
+});
+
+test("el pedido prioriza la foto de la variante y omite adjuntos y rutas inválidas", () => {
+  const row = {
+    variante: "  ACERO   SATINADO ",
+    imagen_url: "https://example.com/foto-general.jpg",
+    material: { variantes_precios: { "Acéro satinado": { imagenUrl: "https://example.com/foto-variante.jpg" } } },
+  };
+  assert.equal(renglonParaCompras(row).image_url, "https://example.com/foto-variante.jpg");
+  assert.equal(renglonParaCompras({ imagen_url: "/foto.jpg", material: { imagen_url: "https://example.com/plano.PDF?x=1" } }).image_url, null);
+});
+
 test("con proveedores alternativos le avisa a Compras que elija", () => {
   assert.equal(
     renglonParaCompras({ proveedor: "Baron / Flojumar", obs: "" }, { proveedorAlternativo: true }).notes,

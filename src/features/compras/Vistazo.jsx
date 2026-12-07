@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { FileText, Paperclip } from "lucide-react";
 import { fetchRequestItems, ITEM_STATUSES, normalizePurchaseRequestAttachments } from "./purchaseRequestsApi";
 import { ITEM_TONOS, RaizCompras, estadoDe, textoPlano } from "./modulo";
+import FotoItemCompra from "./FotoItemCompra";
 
 // Vistazo de un pedido al pasar el mouse: fotos, archivos e ítems sin tener
 // que entrar. Los ítems se bajan la primera vez y se guardan un par de minutos.
@@ -37,9 +38,8 @@ export default function VistazoPedido({ request, rect }) {
 
   const adjuntos = normalizePurchaseRequestAttachments(request);
   const fotos = [
-    ...adjuntos.filter(esImagen).map((a) => ({ url: a.url, nombre: a.name })),
-    // La "foto" de un ítem a veces es un plano (.dxf): sólo van las imágenes.
-    ...(items || []).filter((it) => /^https?:\/\//i.test(it.image_url || "") && esImagen({ url: it.image_url })).map((it) => ({ url: it.image_url, nombre: it.description })),
+    ...adjuntos.filter(esImagen).map((a, i) => ({ id: `adjunto-${i}`, urls: [a.url], nombre: a.name })),
+    ...(items || []).filter((it) => it.image_urls?.length).map((it) => ({ id: it.id, urls: it.image_urls, nombre: it.description })),
   ].slice(0, 6);
   const archivos = adjuntos.filter((a) => !esImagen(a));
   const resumen = textoPlano(request.description);
@@ -65,7 +65,7 @@ export default function VistazoPedido({ request, rect }) {
 
       {fotos.length > 0 && (
         <div className="cmp-vistazo-fotos">
-          {fotos.map((f, i) => <img key={`${f.url}-${i}`} src={f.url} alt={f.nombre || ""} loading="lazy" />)}
+          {fotos.map((f) => <FotoItemCompra key={f.id} urls={f.urls} nombre={f.nombre || ""} />)}
         </div>
       )}
 

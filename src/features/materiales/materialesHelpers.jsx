@@ -383,15 +383,6 @@ function materialVariants(material) {
   return normalizeVariantList(material?.variantes);
 }
 
-function materialVariantImageUrl(material, variant = "") {
-  const selected = String(variant || "").trim();
-  if (!selected) return "";
-  const prices = material?.variantes_precios;
-  if (!prices || typeof prices !== "object" || Array.isArray(prices)) return "";
-  const match = Object.entries(prices).find(([name]) => norm(name) === norm(selected));
-  return String(match?.[1]?.imagen_url || match?.[1]?.imagenUrl || "").trim();
-}
-
 function prepareMaterialDraftForSave(material, proveedores = [], extraVariants = null, variantesPrecios = null) {
   void proveedores;
   // Cuando el editor entrega una lista, esa lista es la fuente definitiva. Mezclarla
@@ -1019,7 +1010,6 @@ export {
   extractBrandsFromTitle,
   cleanTitleBrands,
   materialVariants,
-  materialVariantImageUrl,
   prepareMaterialDraftForSave,
   findCleanupCandidates,
   findDuplicateGroups,

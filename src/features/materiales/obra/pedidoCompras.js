@@ -7,6 +7,8 @@
 // "Condicionante · Griferia Negra", el requisito repetido dos veces. Lo que
 // escribió una persona ("4 popa, 2 laterales", "El link es pack x10") se queda.
 
+import { fotosDeMaterial, materialVariantImageUrl, urlsDeFoto } from "../fotosMaterial.js";
+
 const ETIQUETAS_DE_GRUPO = new Set(["base", "condicionante", "adicional", "addon", "variante", "linea eje", "línea eje"]);
 
 const FRASES_DEL_SISTEMA = [
@@ -51,8 +53,10 @@ export function linkDeCompra(row) {
 }
 
 export function fotoDeFila(row) {
-  const url = limpio(row?.producto?.imagen_url || row?.imagen_url || row?.material?.imagen_url);
-  return esHttp(url) ? url : null;
+  const fotos = row?.producto
+    ? fotosDeMaterial(row.producto)
+    : urlsDeFoto(materialVariantImageUrl(row?.material, row?.variante), row?.imagen_url, ...fotosDeMaterial(row?.material));
+  return fotos[0] || null;
 }
 
 // El código con el que se pide: el del proveedor si está cargado, si no el del
