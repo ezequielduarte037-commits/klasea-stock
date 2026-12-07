@@ -115,6 +115,9 @@ export default function ScanEgresoScreen({ profile }) {
           p_usuario: retira.trim() || null, p_entregado_por: profile?.username || null,
           p_proveedor: null, p_recibe: null, p_obs: null };
         const rpc = await supabase.rpc("registrar_movimiento", args);
+        // Sólo se escribe a mano si la función no está en la base; si la base
+        // frenó el egreso (no alcanza el stock), se corta y se muestra el error.
+        if (rpc.error && !(rpc.error.code === "PGRST202" || /could not find the function/i.test(rpc.error.message || ""))) throw rpc.error;
         if (rpc.error) {
           const nuevo = num(it.stock) - qty;
           await supabase.from("materiales").update({ stock_actual: nuevo }).eq("id", it.id);

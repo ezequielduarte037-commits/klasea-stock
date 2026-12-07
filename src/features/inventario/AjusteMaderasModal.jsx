@@ -459,6 +459,10 @@ export default function AjusteMaderasModal({ materiales, onClose, onDone }) {
         setProgreso(p => ({ ...p, hecho: p.hecho + 1 }));
         continue;
       }
+      // Sólo se escribe a mano si la función no está en la base; si la base
+      // frenó el ajuste, cuenta como error y no se graba.
+      const faltaLaFuncion = rpc.error.code === "PGRST202" || /could not find the function/i.test(rpc.error.message || "");
+      if (!faltaLaFuncion) { errores++; setProgreso(p => ({ ...p, hecho: p.hecho + 1 })); continue; }
 
       // Fallback: update stock_actual + insert movimiento
       const nuevoStock = num(material.stock_actual) + diff;

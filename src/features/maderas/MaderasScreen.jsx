@@ -260,6 +260,8 @@ export default function MaderasScreen({ profile }) {
   // Primero la función de la base (la misma que usa el pañol); si no está,
   // stock + movimiento a mano. El stock se lee recién antes de escribirlo: con
   // el que había en pantalla, dos cargas seguidas se pisaban.
+  const faltaLaFuncion = (e) => e?.code === "PGRST202" || /could not find the function/i.test(e?.message || "");
+
   async function insertarMovimientoMadera({ materialId, delta, fecha, proveedor, persona, obra, observaciones }) {
     const nota = [observaciones || "", fecha && fecha !== hoyISO() ? `Fecha operativa: ${fecha}` : ""]
       .filter(Boolean).join(" · ") || null;
@@ -275,6 +277,9 @@ export default function MaderasScreen({ profile }) {
       p_obs: nota,
     });
     if (!rpc.error) return;
+    // Sólo se escribe a mano si la función no está en la base. Si la base frenó
+    // el movimiento (por ejemplo, porque no alcanza el stock), se muestra el error.
+    if (!faltaLaFuncion(rpc.error)) throw rpc.error;
 
     const { data: actual, error: errLectura } = await supabase.from("materiales").select("stock_actual").eq("id", materialId).maybeSingle();
     if (errLectura) throw errLectura;
