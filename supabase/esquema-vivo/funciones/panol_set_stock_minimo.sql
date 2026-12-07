@@ -17,9 +17,9 @@ begin
   from public.profiles
   where id = auth.uid();
 
-  if not (
+  if v_profile.id is null or not (
     coalesce(v_profile.is_admin, false)
-    or v_profile.role in ('admin', 'tecnica', 'compras', 'panol')
+    or coalesce(v_profile.role in ('admin', 'tecnica', 'compras', 'panol'), false)
   ) then
     raise exception 'No tenés permisos para cambiar el stock mínimo';
   end if;
