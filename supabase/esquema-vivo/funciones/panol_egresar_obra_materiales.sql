@@ -15,6 +15,9 @@ declare
   v_qty numeric;
   v_available numeric;
   v_firma jsonb;
+  v_sede_row text;
+  v_saldo numeric;
+  v_obra_cod text;
 begin
   if v_uid is null then raise exception 'Usuario no autenticado'; end if;
   if array_length(p_snapshot_ids, 1) is null then return 0; end if;
@@ -56,6 +59,23 @@ begin
     end if;
     if v_qty <= 0 or v_qty > v_available + 0.000001 then
       raise exception 'Stock insuficiente para %. Disponible: %, solicitado: %', v_row.descripcion, v_available, v_qty;
+    end if;
+
+    -- El renglón puede seguir diciendo que hay aunque la obra ya lo sacó por
+    -- otro movimiento (salida por mostrador, liberación, traslado). Manda el
+    -- saldo de la obra en esa sede, con el mismo bloqueo que el mostrador.
+    if v_row.material_id is not null then
+      v_sede_row := coalesce(v_row.stock_sede, v_row.envio_sede);
+      perform pg_advisory_xact_lock(hashtextextended(
+        concat_ws('|', v_row.material_id::text, lower(coalesce(v_sede_row, '')), coalesce(v_row.obra_id::text, 'stock')), 0
+      ));
+      v_saldo := public.panol_stock_disponible_ubicacion(v_row.material_id, v_sede_row, v_row.obra_id);
+      if v_qty > v_saldo + 0.000001 then
+        select codigo into v_obra_cod from public.produccion_obras where id = v_row.obra_id;
+        raise exception 'Stock insuficiente para "%": el renglón dice %, pero % tiene % en %. Lo demás ya salió por otro movimiento.',
+          v_row.descripcion, v_available, coalesce('la obra ' || v_obra_cod, 'el stock libre'), v_saldo, coalesce(v_sede_row, 'la sede')
+          using errcode = 'P0001', hint = 'saldo_obra';
+      end if;
     end if;
 
     if v_qty >= v_available - 0.000001 then

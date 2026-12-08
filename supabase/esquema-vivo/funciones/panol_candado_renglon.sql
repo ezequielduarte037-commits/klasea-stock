@@ -55,6 +55,24 @@ begin
     end if;
   end if;
 
+  -- c) Producto u obra de algo que ya es stock o ya salió, desde la app.
+  -- Identificar un renglón genérico o sin ficha sí se puede; cambiar un
+  -- producto por otro movería stock sin movimiento físico.
+  if v_desde_app then
+    if new.obra_id is distinct from old.obra_id then
+      raise exception 'No se puede cambiar la obra de "%": ya está en el pañol o fue retirado. Para pasarlo a otra obra, se reasigna desde el pañol.',
+        coalesce(old.descripcion, old.id::text)
+        using errcode = 'P0001', hint = 'candado_stock_panol';
+    end if;
+    if old.material_id is not null
+       and new.material_id is distinct from old.material_id
+       and not coalesce((select m.es_requisito from public.panol_materiales m where m.id = old.material_id), false) then
+      raise exception 'No se puede cambiar el producto de "%": ya está en el pañol o fue retirado. Si es el mismo producto con otra ficha, se fusionan las fichas; si es otro, se reclasifica en el pañol.',
+        coalesce(old.descripcion, old.id::text)
+        using errcode = 'P0001', hint = 'candado_stock_panol';
+    end if;
+  end if;
+
   return new;
 end;
 $function$;
