@@ -6414,7 +6414,7 @@ function LineaMatrizView({ linea, lineas = [], obras = [], categorias, materiale
 
   useEffect(() => {
     let active = true;
-    if (!["52", "55"].includes(code) || !lineObras.length) {
+    if (!["37", "52", "55"].includes(code) || !lineObras.length) {
       setSecondaryState({ rows: [], loading: false, error: "" });
       return () => { active = false; };
     }
@@ -8969,7 +8969,7 @@ function LineasTab({ lineas, obras, categorias, materiales, proveedores, opcione
 
   useEffect(() => {
     let active = true;
-    const targets = listaLineas.filter((item) => ["52", "55"].includes(String(item.codigo)));
+    const targets = listaLineas.filter((item) => ["37", "52", "55"].includes(String(item.codigo)));
     if (!targets.length) return () => { active = false; };
 
     Promise.all(targets.map(async (item) => {

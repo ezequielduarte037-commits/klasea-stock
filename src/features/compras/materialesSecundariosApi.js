@@ -29,6 +29,9 @@ const REFERENCIA_MADERAS_POR_LINEA = Object.freeze({
   },
 });
 
+/** Líneas cuya laminación sale del plan de Laminación y no de la matriz. */
+export const LINEAS_CON_PLAN = Object.freeze(["K37", "K52", "K55"]);
+
 export function normalizarCodigoObra(value) {
   return String(value || "")
     .trim()
@@ -144,7 +147,9 @@ function finalizarCosto(total) {
 
 export async function fetchMaterialesSecundariosPlanilla({ linea, obras }) {
   const codigoLinea = lineaCodigo(linea);
-  if (!["K52", "K55"].includes(codigoLinea) || !obras?.length) {
+  // El K37 entró el 08/12/2026: su matriz traía la laminación importada en
+  // enero, con el Airex en m² leído como placas (36 en vez de 12).
+  if (!LINEAS_CON_PLAN.includes(codigoLinea) || !obras?.length) {
     return { filas: [], resumen: { laminacion: 0, maderas: 0, costos: costoVacio() } };
   }
 
