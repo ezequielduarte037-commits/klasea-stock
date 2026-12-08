@@ -790,7 +790,9 @@ async function fetchMaterialesEgresoSinCache({ sede = null, estados = ["en_panol
   });
   const sedeCanonica = canonicalPanolSede(sede);
   return sedeCanonica
-    ? hydrated.filter((row) => canonicalPanolSede(row.panol_envio?.sede || row.stock_sede) === sedeCanonica)
+    // Manda la sede del renglón (donde está físicamente), como en la base y en
+    // rowSede; la del aviso sólo si el renglón no tiene.
+    ? hydrated.filter((row) => canonicalPanolSede(row.stock_sede || row.panol_envio?.sede) === sedeCanonica)
     : hydrated;
 }
 

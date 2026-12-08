@@ -77,7 +77,7 @@ function buildStockByMaterial(rows = []) {
     if (!row?.material_id) continue;
     const delta = stockRowDelta(row);
     if (!delta) continue;
-    const sede = row.panol_envio?.sede || row.stock_sede || "Sin sede";
+    const sede = row.stock_sede || row.panol_envio?.sede || "Sin sede";
     const current = map.get(row.material_id) || {
       total: 0,
       unidad: row.unidad || "unidad",

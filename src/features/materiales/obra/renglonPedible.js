@@ -14,6 +14,9 @@ export function renglonSePuedePedir(snapshotRow) {
   if (RECIBIDO.has(String(snapshotRow.recepcion_estado || "").trim().toLowerCase())) return false;
   if (Number(snapshotRow.cantidad_egresada || 0) > 0) return false;
   if (snapshotRow.egreso_at) return false;
+  // Ya enganchado a un ítem de Compras: re-engancharlo al pedido nuevo dejaba
+  // el ítem viejo sin renglón y la compra se hacía dos veces (pistón 55-1).
+  if (snapshotRow.purchase_request_item_id) return false;
   return true;
 }
 

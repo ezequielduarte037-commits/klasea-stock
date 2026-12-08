@@ -43,3 +43,13 @@ test("la recepción de una compra acredita como un remito y no cambia lo que pid
 test("un ingreso anulado no suma stock ni reemplaza la necesidad",()=>{
  const [row]=separar([remito({obs:"[anulado]"})]);assert.equal(row.omitirMovimientoDeMatriz,true);assert.equal(cantidades(base,[row]).panol,0);
 });
+test("asignar stock libre a la obra acredita y no esconde lo que falta comprar",()=>{
+ const asignacion={id:"asig-1",materialId:"aire",source:"transferencia_ingreso",snapshot_estado:"en_panol",recepcion_estado:"recibido",cantidad:2,recepcion_cantidad_recibida:"2"};
+ const plan={...base,cantidad:5,snapshot_estado:"pendiente",estadoObra:"pendiente",purchase_request_id:null};
+ const rows=separar([asignacion],[plan]);assert.equal(rows[0].soloMovimientoDeMatriz,true);
+ const q=cantidades(plan,rows);assert.deepEqual([q.necesita,q.panol,q.faltaComprar],[5,2,3]);
+});
+test("un renglón cargado a mano en la lista sigue siendo un pedido, no un movimiento",()=>{
+ const manual={id:"man-1",materialId:"aire",source:"manual",snapshot_estado:"en_panol",recepcion_estado:"recibido",cantidad:1};
+ const [row]=separar([manual]);assert.equal(row,manual);
+});

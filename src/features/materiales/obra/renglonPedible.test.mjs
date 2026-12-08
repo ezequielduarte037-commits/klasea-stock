@@ -17,6 +17,15 @@ test("lo que está en el pañol o ya salió no vuelve a pedido", () => {
   assert.equal(renglonSePuedePedir(null), false);
 });
 
+test("un renglón que ya tiene su ítem de Compras no se re-engancha", () => {
+  assert.equal(renglonSePuedePedir({ estado: "pedido", purchase_request_item_id: "pri-1" }), false);
+  const filas = [
+    { id: "ya-pedido", estado: "pedido", purchase_request_item_id: "pri-1" },
+    { id: "libre", estado: "pendiente" },
+  ];
+  assert.equal(primerRenglonPedible(["ya-pedido", "libre"], filas), "libre");
+});
+
 test("neón 55-2: si la fila hija retirada viene primero, se elige la pendiente", () => {
   const filas = [
     { id: "hija", estado: "egresado", cantidad_egresada: 1 },

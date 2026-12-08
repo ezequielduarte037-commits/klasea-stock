@@ -39,7 +39,16 @@ import useKeyboardWedge from "@/features/panol/useKeyboardWedge";
 import { materialBarcodeList, materialBarcodeText } from "@/features/materiales/materialBarcodes";
 import { materialMatchIsStrong, materialMatchScore, topMaterialMatches } from "@/features/panol/materialMatch";
 import { buscarEmpleadoPorNfc, evaluarRetiro, normalizeNfcUid } from "@/features/rrhh/api";
-import { fmtDate, rowCountsAsStock, rowDelta, rowHasRecordedEgreso, rowIsAnulado, rowIsInstalled, rowIsLocationChange, rowIsTransit, rowMovementAt } from "@/features/panol/panolMovimientos";
+import { fmtDate, rowCountsAsStock, rowDelta, rowHasRecordedEgreso, rowIsAnulado, rowIsInstalled, rowIsLocationChange, rowIsTransit, rowMovementAt, rowSource } from "@/features/panol/panolMovimientos";
+
+// Asignaciones, liberaciones, traslados y reclasificaciones son dos filas: la
+// salida de un lado y la llegada al otro. Revertir una sola dejaba la otra viva
+// (el stock aparecía o desaparecía a medias). Esas se corrigen haciendo el
+// movimiento inverso desde el pañol, no con Revertir.
+function rowEsMitadDePar(row = {}) {
+  const source = rowSource(row);
+  return source.startsWith("transferencia_") || source.startsWith("reclasificacion_");
+}
 import { openEgresoDisplayWindow, publishEgresoDisplay, resetEgresoDisplay } from "@/features/panol/egresoDisplay";
 import {
   crearEnvio,
@@ -1211,6 +1220,7 @@ function KardexRow({ row, onRevert, busy, obraById, onDevolucion }) {
   const nota = String(row.egreso_nota || row.notas || "").replace(/\[anulado\]/gi, "").trim();
   // Guard B: deshabilitar Revertir si ya contiene "[anulado]" en notas
   const yaAnulado = rowIsAnulado(row);
+  const esMitadDePar = rowEsMitadDePar(row);
   return (
     <article className="stk-mov">
       <div className="stk-mov-cab">
@@ -1249,8 +1259,12 @@ function KardexRow({ row, onRevert, busy, obraById, onDevolucion }) {
               type="button"
               className="ui-btn ui-btn-fantasma"
               onClick={() => onRevert?.(row)}
-              disabled={busy || yaAnulado}
-              title={yaAnulado ? "Este movimiento ya fue anulado" : "El movimiento fue un error: deshacerlo"}
+              disabled={busy || yaAnulado || esMitadDePar}
+              title={yaAnulado
+                ? "Este movimiento ya fue anulado"
+                : esMitadDePar
+                  ? "Es la mitad de una asignación, traslado o reclasificación: se corrige haciendo el movimiento inverso"
+                  : "El movimiento fue un error: deshacerlo"}
             >
               {yaAnulado ? "Anulado" : "Revertir"}
             </button>
@@ -2514,6 +2528,10 @@ function ProductDetail({ group, isMobile, obras, sedeLocked, canReceive, canCrea
   async function revertirMovimiento(row, motivoReversion = "") {
     const delta = rowDelta(row);
     if (!delta) return;
+    if (rowEsMitadDePar(row)) {
+      toast.warning("Es la mitad de una asignación, traslado o reclasificación: se corrige haciendo el movimiento inverso.");
+      return;
+    }
     const motivo = String(motivoReversion || "").trim();
     if (!motivo) {
       toast.warning("Escribí el motivo de reversión.");

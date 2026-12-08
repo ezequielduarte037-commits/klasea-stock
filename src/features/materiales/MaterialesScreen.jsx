@@ -4854,6 +4854,8 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
         requisitoDescripcion: r.requisitoDescripcion || r.descripcion,
         codigo: r.producto?.codigo || r.codigo,
         cantidad: r.cantidad,
+        // Lo que de verdad falta: sin lo pedido, comprado, en pañol o entregado.
+        faltaComprar: cantidadesDeFila(r).faltaComprar,
         baseCantidad: r.baseCantidad,
         condicionantes: r.condicionantes ?? [],
         unidad: r.unidad,
@@ -5060,9 +5062,23 @@ export function ObraMatrizView({ obra, obras = [], linea, lineaNombre, categoria
     }
     // El título se propone acá y queda editable en la confirmación: es el último
     // momento donde quien pide todavía tiene el contexto de qué está mandando.
-    setPedidoTitulo(buildPedidoTitulo({ obra, rows: orderRows }));
-    setFlowMsg(null);
-    setPedidoConfirm({ rows: orderRows.map(row=>({...row})), tipo: pedidoObraTipo, envioId:crypto.randomUUID() });
+    // Lo de la lista se pide por lo que falta comprar, no por la cantidad
+    // entera: "Pedir a compras" sobre filas ya pedidas o en pañol volvía a
+    // pedir todo (pistón 55-1 pedido dos veces). El adicional es un extra
+    // fuera de la lista y va con la cantidad que se elija.
+    const filas = pedidoObraTipo === "adicional"
+      ? orderRows.map((row) => ({ ...row }))
+      : orderRows.filter((row) => toNum(row.faltaComprar) > 0).map((row) => ({ ...row, cantidad: row.faltaComprar }));
+    if (!filas.length) {
+      setFlowMsg({ type: "err", text: "Lo elegido ya está pedido, comprado o en el pañol: no queda nada por comprar." });
+      return;
+    }
+    const salteadas = orderRows.length - filas.length;
+    setPedidoTitulo(buildPedidoTitulo({ obra, rows: filas }));
+    setFlowMsg(salteadas > 0
+      ? { type: "ok", text: `Quedan afuera ${salteadas} ítem${salteadas === 1 ? "" : "s"} que ya están pedidos, comprados o en el pañol.` }
+      : null);
+    setPedidoConfirm({ rows: filas, tipo: pedidoObraTipo, envioId:crypto.randomUUID() });
   }
 
   async function pedirAComprasObra() {
