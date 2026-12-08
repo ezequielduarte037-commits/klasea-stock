@@ -36,7 +36,6 @@
  "solo-base:panol_registrar_conteo_fisico(uuid,text,text,numeric,text,text,uuid,text,text,text)": "Base más nueva: agrega p_variante (la app ya la manda).",
  "vieja:panol_snapshot_aplicar_configuracion_linea()": "PENDIENTE (decisión): 20260812210000 congelar_configuracion nunca se aplicó; una obra con producto sin elegir hereda lo que se elija después para la línea.",
  "solo-base:panol_snapshot_hereda_adicional()": "Hecha a mano (antes de las migraciones o desde el editor SQL); el texto real está en supabase/esquema-vivo/.",
- "solo-base:panol_snapshot_sede_por_linea()": "Hecha a mano (antes de las migraciones o desde el editor SQL); el texto real está en supabase/esquema-vivo/.",
  "solo-base:panol_snapshot_set_tipo()": "Hecha a mano (antes de las migraciones o desde el editor SQL); el texto real está en supabase/esquema-vivo/.",
  "solo-base:panol_strip_catalog_brands(text)": "Hecha a mano (antes de las migraciones o desde el editor SQL); el texto real está en supabase/esquema-vivo/.",
  "solo-base:portal_proveedor_link(text)": "Hecha a mano (antes de las migraciones o desde el editor SQL); el texto real está en supabase/esquema-vivo/.",

@@ -5,6 +5,7 @@ CREATE OR REPLACE FUNCTION public.panol_vincular_stock_al_recibir()
  SET search_path TO 'public', 'pg_temp'
 AS $function$
 declare
+  v_antes numeric;
   v_envio public.panol_envios%rowtype;
   v_snapshot uuid;
   v_destino_stock boolean;
@@ -74,9 +75,23 @@ begin
   if v_snapshot is not null then
     -- Una recepción parcial cuenta lo que llegó. Al completarla, se cuenta
     -- el total del aviso cuando el renglón de stock todavía no tuvo salidas.
-    update public.panol_obra_materiales_snapshot set cantidad = v_cantidad
-     where id = v_snapshot and coalesce(cantidad_egresada, 0) = 0
-       and estado <> 'egresado' and cantidad is distinct from v_cantidad;
+    -- Si el aviso ya había entrado, se suma o resta sólo la diferencia: así
+    -- completar un parcial después de un retiro no pierde lo que llegó.
+    v_antes := case
+      when tg_op <> 'UPDATE' then null
+      when old.estado = 'parcial' then public.panol_numero_o_null(old.cantidad_recibida)
+      when old.estado = 'recibido' then coalesce(public.panol_numero_o_null(old.cantidad_recibida), public.panol_numero_o_null(old.cantidad))
+      else null
+    end;
+    if v_antes is not null then
+      update public.panol_obra_materiales_snapshot set cantidad = cantidad + (v_cantidad - v_antes)
+       where id = v_snapshot and estado <> 'egresado'
+         and v_cantidad <> v_antes and cantidad + (v_cantidad - v_antes) >= 0;
+    else
+      update public.panol_obra_materiales_snapshot set cantidad = v_cantidad
+       where id = v_snapshot and coalesce(cantidad_egresada, 0) = 0
+         and estado <> 'egresado' and cantidad is distinct from v_cantidad;
+    end if;
     return new;
   end if;
 
