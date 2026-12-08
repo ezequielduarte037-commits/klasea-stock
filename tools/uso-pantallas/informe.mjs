@@ -4,12 +4,14 @@
 // rutas de la app que nadie abrió en el período.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 const dias = Number(process.argv[2]) || 30;
 const sql = `
 select u.ruta, u.tab,
        count(distinct u.user_id) personas,
-       string_agg(distinct coalesce(p.role, '?'), ',') roles,
+       string_agg(distinct coalesce(p.role::text, '?'), ',') roles,
        sum(u.visitas) visitas,
        round(sum(u.segundos) / 3600.0, 1) horas,
        count(distinct u.dia) dias,
@@ -19,9 +21,17 @@ left join public.profiles p on p.id = u.user_id
 where u.dia >= current_date - ${dias}
 group by 1, 2
 order by visitas desc`;
-const salida = execFileSync("npx", ["supabase", "db", "query", "--linked", "--read-only", "-o", "json", sql], {
-  encoding: "utf8", shell: true, stdio: ["ignore", "pipe", "ignore"],
-});
+// La consulta va por archivo: con varias líneas, pasada como argumento se rompe en Windows.
+const archivo = path.join(os.tmpdir(), `uso-pantallas-${process.pid}.sql`);
+fs.writeFileSync(archivo, sql);
+let salida;
+try {
+  salida = execFileSync("npx", ["supabase", "db", "query", "--linked", "--read-only", "-o", "json", "-f", `"${archivo}"`], {
+    encoding: "utf8", shell: true, stdio: ["ignore", "pipe", "inherit"], cwd: new URL("../..", import.meta.url),
+  });
+} finally {
+  fs.rmSync(archivo, { force: true });
+}
 const filas = JSON.parse(salida.slice(salida.indexOf("{"))).rows;
 
 console.log(`Uso de pantallas, últimos ${dias} días\n`);
