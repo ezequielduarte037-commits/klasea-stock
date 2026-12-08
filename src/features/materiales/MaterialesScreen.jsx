@@ -7354,7 +7354,14 @@ function LineaMatrizView({ linea, lineas = [], obras = [], categorias, materiale
                           {row.precio.amount ? (
                             <div style={{ padding: "0 12px", textAlign: "right", fontSize: 14, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", color: C.t0 }}>{row.precio.text}</div>
                           ) : row.conjunto ? (
-                            <div title={`${row.conjunto.nombre}${Number(row.conjunto.precio) > 0 ? "" : " · falta cotizar el conjunto"}`} style={{ padding: "0 12px", textAlign: "right", fontSize: 11.5, fontWeight: 500, color: Number(row.conjunto.precio) > 0 ? C.teal : C.cyan }}>En conjunto</div>
+                            // El monto es del conjunto entero, no de esta pieza: se dice
+                            // así para que nadie lo lea como precio unitario.
+                            <div title={`${row.conjunto.nombre}${Number(row.conjunto.precio) > 0 ? ` · ${fmtMoney(Number(row.conjunto.precio), row.conjunto.moneda)} el conjunto entero` : " · falta cotizar el conjunto"}`} style={{ padding: "0 12px", textAlign: "right", fontSize: 11.5, fontWeight: 500, color: Number(row.conjunto.precio) > 0 ? C.teal : C.cyan }}>
+                              En conjunto
+                              <div style={{ fontSize: 10.5, fontWeight: 400, color: C.t2, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                                {Number(row.conjunto.precio) > 0 ? `${fmtMoney(Number(row.conjunto.precio), row.conjunto.moneda)} el conjunto` : "sin cotizar"}
+                              </div>
+                            </div>
                           ) : row.especificado ? (
                             <div title={row.especificado} style={{ padding: "0 12px", textAlign: "right", fontSize: 11.5, fontWeight: 600, color: C.t2 }}>No lleva</div>
                           ) : (
