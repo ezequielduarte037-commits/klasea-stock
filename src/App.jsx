@@ -21,6 +21,7 @@ import {
 } from "@/lib/modoColector";
 import TourProvider from "@/features/ayuda/TourProvider";
 import AdminActivityTracker from "@/features/configuracion/AdminActivityTracker";
+import UsoPantallasTracker from "@/components/UsoPantallasTracker";
 import { endTrackedAdminSession } from "@/features/configuracion/adminActivityApi";
 import BuscadorDiferido from "@/features/search/BuscadorDiferido";
 import PresentationPrivacyShield from "@/components/PresentationPrivacyShield";
@@ -628,6 +629,8 @@ export default function App() {
             <AppVersionGuard />
             {!modoColector && <PresentationPrivacyShield active={!!profile?.is_demo} />}
             {!modoColector && session && profile && !profile.is_demo && <AdminActivityTracker profile={profile} />}
+            {/* Qué pantallas se usan de verdad (uso_pantallas). También en el colector. */}
+            {session && profile && !profile.is_demo && <UsoPantallasTracker />}
             {!modoColector && session && profile && profile.role !== "cliente" && <BuscadorDiferido profile={profile} />}
       <PantallaCaida>
       <Suspense fallback={<RouteLoader />}>
