@@ -8,6 +8,7 @@ import {
 import { BTN, Cargando, ErrorBox, GrupoBadge, INP, KpiCard, Td, Th } from "./ui";
 import { estadoDiaEspecial } from "./feriados";
 import { calcularExtras, EXTRA_DESDE, EXTRA_MINIMA_MIN, EXTRA_TOLERANCIA_MIN, INICIO_CONTEO, SABADO_100_DESDE } from "./horasExtras";
+import { puedeMostrarMarcaciones } from "./presentismoRango";
 import useFeriados from "./useFeriados";
 
 const SABADO_100 = "Sábado al 100%";
@@ -376,7 +377,7 @@ export default function ExtrasTab({ empleados, contratistas }) {
     for (const m of marcas) {
       if (filtroSede !== "todas" && m.sede !== filtroSede) continue;
       const emp = empById.get(m.empleado_id);
-      if (!emp || emp.ficha === false) continue;
+      if (!puedeMostrarMarcaciones(emp)) continue;
       const dia = feriados.get(m.fecha);
       const feriado = dia?.tipo === "feriado" ? dia : null;
       const dow = diaSemana(m.fecha);

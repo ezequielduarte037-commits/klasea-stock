@@ -102,7 +102,7 @@ export default function EmpleadosTab({ empleados, contratistas, config, onChange
         filtroOficio !== "todos" && `Rubro: ${filtroOficio === "sin_asignar" ? "Sin asignar" : oficiosDisponibles.find(([id]) => id === filtroOficio)?.[1] || "Sin asignar"}`,
         filtroObra !== "todas" && `Obra: ${filtroObra === "sin_asignar" ? "Sin asignar" : obrasDisponibles.find(o => o.id === filtroObra)?.codigo || "Sin asignar"}`,
         q.trim() && `Búsqueda: ${q.trim()}`,
-        vista === "activos" && !verNoFichan && "Sólo personal que ficha",
+        vista === "activos" && !verNoFichan && "Sólo personal con fichada obligatoria",
       ].filter(Boolean);
       exportarEmpleadosExcel({
         empleados: todo ? empleados ?? [] : filtrados,
@@ -338,7 +338,7 @@ export default function EmpleadosTab({ empleados, contratistas, config, onChange
         <KpiCard label="Casa" value={stats.casa} color="#60a5fa" />
         <KpiCard label="Contratistas" value={stats.contr} color="#67e8f9" sub={`${(contratistas ?? []).length} jefes`} />
         <KpiCard label="Sin asignar" value={stats.sin} color={stats.sin ? "#f87171" : C.green} sub={stats.sin ? "clasificar acá abajo" : "todo clasificado"} />
-        <KpiCard label="No fichan" value={stats.noFichan} sub="ignorados en informes" />
+        <KpiCard label="Fichada opcional" value={stats.noFichan} />
         <KpiCard label="NFC" value={stats.conNfc} color={C.green} sub="tarjetas asignadas" />
       </div>
 
@@ -416,7 +416,7 @@ export default function EmpleadosTab({ empleados, contratistas, config, onChange
         <input style={{ ...INP, flex: 1, minWidth: 150 }} placeholder="Buscar nombre o DNI…" value={q} onChange={e => setQ(e.target.value)} />
         {vista === "activos" && (
           <label style={{ fontSize: 12, color: C.t2, display: "flex", gap: 5, alignItems: "center", cursor: "pointer" }}>
-            <input type="checkbox" checked={verNoFichan} onChange={e => setVerNoFichan(e.target.checked)} /> ver no-fichan
+            <input type="checkbox" checked={verNoFichan} onChange={e => setVerNoFichan(e.target.checked)} /> Incluir fichada opcional
           </label>
         )}
         {esAdmin && <button style={BTN} onClick={() => setShowContratistas(true)}>Contratistas</button>}
@@ -545,7 +545,7 @@ export default function EmpleadosTab({ empleados, contratistas, config, onChange
                     ? (obrasPorEmpleado.get(e.id) ?? []).map(a => a.obra?.codigo).filter(Boolean).join(", ")
                     : "Sin obra"}
                 </Td>
-                <Td color={e.ficha === false ? C.t2 : C.green} style={{ fontSize: 12 }}>{e.ficha === false ? "no ficha" : "ficha"}</Td>
+                <Td color={e.ficha === false ? C.t2 : C.green} style={{ fontSize: 12 }}>{e.ficha === false ? "opcional" : "obligatoria"}</Td>
                 <Td color={e.activo === false ? "#f87171" : C.green} style={{ fontSize: 12 }}>{e.activo === false ? "inactivo" : "activo"}</Td>
                 {vista === "ex" && <Td mono color={e.fecha_baja ? "#fbbf24" : C.t2} style={{ fontSize: 11.5 }}>{fmtFechaBaja(e.fecha_baja)}</Td>}
                 <Td>
@@ -900,7 +900,7 @@ function EmpleadoModal({ emp, empleados, contratistas, confirmarAlta = false, on
 
         <div style={{ display: "flex", gap: 18, margin: "4px 0 10px" }}>
           <label style={{ fontSize: 13, color: C.t1, display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
-            <input type="checkbox" checked={form.ficha} onChange={e => set("ficha", e.target.checked)} /> Ficha en el reloj
+            <input type="checkbox" checked={form.ficha} onChange={e => set("ficha", e.target.checked)} /> Fichada obligatoria
           </label>
           <label style={{ fontSize: 13, color: C.t1, display: "flex", gap: 6, alignItems: "center", cursor: "pointer" }}>
             <input type="checkbox" checked={form.activo} onChange={e => set("activo", e.target.checked)} /> Activo

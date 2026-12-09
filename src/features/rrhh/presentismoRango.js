@@ -1,5 +1,10 @@
 export const claveJornada = (empleadoId, fecha) => `${empleadoId}::${fecha}`;
 
+export function puedeMostrarMarcaciones(emp) {
+  // Al archivar se desactivan ambos indicadores. Una fichada opcional sí se muestra.
+  return Boolean(emp && (emp.activo !== false || emp.ficha !== false));
+}
+
 export function filasAusentesDelRango({ dias, empleados, marcaciones, justificaciones }) {
   const empleadosQueFichan = empleados.filter((emp) => emp.activo !== false && emp.ficha !== false);
   const presentes = new Set(marcaciones.map((fila) => claveJornada(fila.emp.id, fila.fecha)));

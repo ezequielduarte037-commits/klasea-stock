@@ -49,7 +49,7 @@ import {
 import { BTN, BTN_PRIMARY, Cargando, ErrorBox, GrupoBadge, INP, KpiCard, Td, Th } from "./ui";
 import { exportSeguimientoPdf } from "./seguimientoPdf";
 import { esCierre, estadoDiaEspecial } from "./feriados";
-import { claveJornada as keyJust, filasAusentesDelRango } from "./presentismoRango";
+import { claveJornada as keyJust, filasAusentesDelRango, puedeMostrarMarcaciones } from "./presentismoRango";
 import useFeriados from "./useFeriados";
 
 const XLSX_YELLOW = "FFFF00";
@@ -540,13 +540,13 @@ export default function PresentismoTab({ empleados, contratistas, config, canEdi
     const out = [];
     for (const m of marcas) {
       const emp = empById.get(m.empleado_id);
-      if (!emp || emp.ficha === false) continue;
+      if (!puedeMostrarMarcaciones(emp)) continue;
       const diaEspecial = feriados.get(m.fecha);
       const dia = tramosDelDia(m.fichadas);
       const { entrada, salida, min } = diaEspecial?.tipo === "feriado" ? resumenFeriado(m, dia)
         : { entrada: hhmm(m.entrada), salida: hhmm(m.salida), min: duracionMin(m) };
       const esDiaHabil = diaSemana(m.fecha) !== 0 && !esCierre(diaEspecial, config.cierresNoLaborables);
-      const tarde = esDiaHabil && entrada != null && timeToMin(entrada) > tardeMin;
+      const tarde = emp.ficha !== false && esDiaHabil && entrada != null && timeToMin(entrada) > tardeMin;
       const sinEntrada = !entrada && !!salida;
       const sinSalida = !!entrada && !salida;
       out.push({
@@ -756,9 +756,8 @@ export default function PresentismoTab({ empleados, contratistas, config, canEdi
     const presentes = new Map();
     for (const r of filas) presentes.set(keyJust(r.emp.id, r.fecha), r);
 
-    const pasaFiltrosBase = (emp, sede) => {
-      if (emp.activo === false || emp.ficha === false) return false;
-      if (filtroSede !== "todas" && sede !== filtroSede) return false;
+    const pasaFiltrosBase = (emp) => {
+      if (emp.activo === false) return false;
       if (!sameGrupo(emp, filtroGrupo)) return false;
       if (busqueda && !coincidePersona(emp, busqueda)) return false;
       return emp.grupo === "casa" || emp.grupo === "contratista";
@@ -807,7 +806,7 @@ export default function PresentismoTab({ empleados, contratistas, config, canEdi
     const casaRows = [];
     const contratistaRowsByJefe = new Map();
     const empleadosOrdenados = [...(empleados ?? [])]
-      .filter((emp) => pasaFiltrosBase(emp, emp.sede))
+      .filter(pasaFiltrosBase)
       .sort((a, b) => {
         const groupA = a.grupo === "casa" ? "0" : `1-${nombreContratista(a)}`;
         const groupB = b.grupo === "casa" ? "0" : `1-${nombreContratista(b)}`;
@@ -823,9 +822,9 @@ export default function PresentismoTab({ empleados, contratistas, config, canEdi
         && !diaConAsistenciaEsperada(fechaIso, hoy, diaEspecial, config);
       for (const emp of empleadosOrdenados) {
         const r = presentes.get(keyJust(emp.id, fechaIso));
-        if (!r && omitirSinMarcacion) continue;
+        if (!r && (emp.ficha === false || omitirSinMarcacion)) continue;
         const sede = r?.sede ?? emp.sede ?? "";
-        if (!pasaFiltrosBase(emp, sede)) continue;
+        if (filtroSede !== "todas" && sede !== filtroSede) continue;
 
         const row = r ? toPresentRow(r) : toAbsentRow(emp, fechaIso);
         if (emp.grupo === "casa") {
@@ -1238,7 +1237,7 @@ export function SeguimientoPersonaModal({ empleados, config, empleadoInicial = n
   const coincidencias = useMemo(() => {
     const term = safeText(query).toLowerCase();
     return [...(empleados ?? [])]
-      .filter((emp) => emp.activo !== false && emp.ficha !== false)
+      .filter((emp) => emp.activo !== false)
       .filter((emp) => !term || `${emp.nombre} ${emp.dni} ${emp.sede}`.toLowerCase().includes(term))
       .sort((a, b) => safeText(a.nombre).localeCompare(safeText(b.nombre), "es"))
       .slice(0, 12);
@@ -1276,9 +1275,11 @@ export function SeguimientoPersonaModal({ empleados, config, empleadoInicial = n
     const justByDate = new Map((justificaciones ?? []).map((justificacion) => [justificacion.fecha, justificacion]));
     const tardeMin = timeToMin(config?.tolerancia_tarde) ?? 430;
 
+    const fichadaObligatoria = empleado.ficha !== false;
     return rangoFechas(desde, hasta)
-      .filter((day) => (diaSemana(day) !== 0 && diaSemana(day) !== 6)
-        || esCierre(feriados.get(day), config?.cierresNoLaborables))
+      .filter((day) => fichadaObligatoria
+        ? (diaSemana(day) !== 0 && diaSemana(day) !== 6) || esCierre(feriados.get(day), config?.cierresNoLaborables)
+        : marksByDate.has(day))
       .reverse()
       .map((day) => {
         const marcacion = marksByDate.get(day) ?? null;
@@ -1287,7 +1288,7 @@ export function SeguimientoPersonaModal({ empleados, config, empleadoInicial = n
         const cerrado = esCierre(diaEspecial, config?.cierresNoLaborables);
         const { entrada, salida, min: minutos } = marcacion && diaEspecial?.tipo === "feriado" ? resumenFeriado(marcacion)
           : { entrada: hhmm(marcacion?.entrada), salida: hhmm(marcacion?.salida), min: marcacion ? duracionMin(marcacion) : null };
-        const tarde = entrada != null && timeToMin(entrada) > tardeMin;
+        const tarde = fichadaObligatoria && entrada != null && timeToMin(entrada) > tardeMin;
         const incompleta = !!marcacion && minutos == null;
         const tipo = cerrado ? diaEspecial.tipo
           : !marcacion ? (justificacion ? "justificada" : "ausente")

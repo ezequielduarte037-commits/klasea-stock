@@ -126,12 +126,12 @@ export default function DashboardTab({ empleados, config, onNavigate }) {
     if (!marcas || !justificaciones) return null;
     const needle = busqueda.trim().toLowerCase();
     const aceptaEmpleado = (emp) => {
-      if (!emp || emp.activo === false || emp.ficha === false) return false;
+      if (!emp || emp.activo === false) return false;
       if (filtroSede !== "todas" && emp.sede !== filtroSede) return false;
       if (filtroGrupo !== "todos" && emp.grupo !== filtroGrupo) return false;
       return !needle || `${emp.nombre ?? ""} ${emp.dni ?? ""} ${emp.contratista?.nombre ?? ""}`.toLowerCase().includes(needle);
     };
-    const activos = (empleados ?? []).filter(aceptaEmpleado);
+    const conFichadaObligatoria = (empleados ?? []).filter(emp => emp.ficha !== false && aceptaEmpleado(emp));
     const rows = marcas
       .map(m => ({ m, emp: empById.get(m.empleado_id) }))
       .filter(({ emp }) => aceptaEmpleado(emp))
@@ -143,11 +143,11 @@ export default function DashboardTab({ empleados, config, onNavigate }) {
     const justByKey = new Map((justificaciones ?? []).map(j => [`${j.empleado_id}:${j.fecha}`, j]));
     const rowsHoy = rows.filter(({ m }) => m.fecha === hoy);
     const presentes = new Set(rowsHoy.map(({ emp }) => emp.id));
-    const ausentes = cerradoHoy || diaSemana(hoy) === 0 ? [] : activos.filter(emp => !presentes.has(emp.id) && !justByKey.has(`${emp.id}:${hoy}`));
-    const justificados = cerradoHoy || diaSemana(hoy) === 0 ? [] : activos.filter(emp => !presentes.has(emp.id) && justByKey.has(`${emp.id}:${hoy}`));
-    const tardanzasHoy = cerradoHoy ? [] : rowsHoy.filter(({ m }) => {
+    const ausentes = cerradoHoy || diaSemana(hoy) === 0 ? [] : conFichadaObligatoria.filter(emp => !presentes.has(emp.id) && !justByKey.has(`${emp.id}:${hoy}`));
+    const justificados = cerradoHoy || diaSemana(hoy) === 0 ? [] : conFichadaObligatoria.filter(emp => !presentes.has(emp.id) && justByKey.has(`${emp.id}:${hoy}`));
+    const tardanzasHoy = cerradoHoy ? [] : rowsHoy.filter(({ m, emp }) => {
       const entrada = timeToMin(m.entrada);
-      return entrada != null && entrada > tardeMin;
+      return emp.ficha !== false && entrada != null && entrada > tardeMin;
     });
     const incompletasHoy = rowsHoy.filter(({ minutos }) => minutos == null);
 
@@ -162,7 +162,7 @@ export default function DashboardTab({ empleados, config, onNavigate }) {
       day.presentes.add(emp.id);
       day.horasMin += minutos ?? 0;
       const entrada = timeToMin(m.entrada);
-      if (!esCierre(feriados.get(m.fecha), config.cierresNoLaborables) && entrada != null && entrada > tardeMin) day.tardanzas += 1;
+      if (emp.ficha !== false && !esCierre(feriados.get(m.fecha), config.cierresNoLaborables) && entrada != null && entrada > tardeMin) day.tardanzas += 1;
     }
     const serie = [...porDia.values()].map(day => ({
       dia: diaCorto(day.fecha), presentes: day.presentes.size, horas: Math.round(day.horasMin / 60), tardanzas: day.tardanzas,
@@ -185,7 +185,7 @@ export default function DashboardTab({ empleados, config, onNavigate }) {
 
     const topTardes = new Map();
     for (const { m, emp } of rows) {
-      if (diaSemana(m.fecha) === 0 || esCierre(feriados.get(m.fecha), config.cierresNoLaborables)) continue;
+      if (emp.ficha === false || diaSemana(m.fecha) === 0 || esCierre(feriados.get(m.fecha), config.cierresNoLaborables)) continue;
       const entrada = timeToMin(m.entrada);
       if (entrada != null && entrada > tardeMin) topTardes.set(emp.id, (topTardes.get(emp.id) ?? 0) + 1);
     }
@@ -196,7 +196,7 @@ export default function DashboardTab({ empleados, config, onNavigate }) {
       .slice(0, 7);
 
     return {
-      activos, presentes: presentes.size, ausentes, justificados, tardanzasHoy, incompletasHoy,
+      presentes: presentes.size, ausentes, justificados, tardanzasHoy, incompletasHoy,
       serie, horasContr, rankingTardes, totalMin, promedioPresentes,
       casa: rowsHoy.filter(({ emp }) => emp.grupo === "casa").length,
       contratistas: rowsHoy.filter(({ emp }) => emp.grupo === "contratista").length,
