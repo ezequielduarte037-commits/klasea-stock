@@ -2679,12 +2679,14 @@ export async function comentarEnvio(envioId, texto) {
 // reposición. La obra queda con la cantidad en reclamo hasta que vuelva sano.
 
 export const DEVOLUCION_MOTIVOS = [
-  ["defectuoso", "Vino defectuoso"],
-  ["roto", "Llegó roto"],
-  ["no_corresponde", "No es lo que se pidió"],
+  ["defectuoso", "Vino fallado"],
+  ["roto", "Se rompió"],
+  ["no_corresponde", "No era lo que se pidió"],
   ["sobrante", "Sobró / no se usó"],
   ["otro", "Otro"],
 ];
+
+export const DEVOLUCION_MOTIVO_LABEL = Object.fromEntries(DEVOLUCION_MOTIVOS);
 
 export const DEVOLUCION_ESTADOS = {
   devuelto: { label: "Para decidir", abierto: true },
@@ -2695,6 +2697,7 @@ export const DEVOLUCION_ESTADOS = {
   nota_credito: { label: "Nota de crédito", abierto: false },
   rechazado: { label: "Rechazado", abierto: false },
   descartado: { label: "Descartado", abierto: false },
+  a_stock: { label: "Volvió al stock", abierto: false },
 };
 
 // Qué hace falta con lo devuelto. Lo elige quien la recibe: el pañolero sabe si
@@ -2756,6 +2759,61 @@ export async function registrarDevolucion({
   });
   if (error) throw error;
   return data;
+}
+
+// Las dos funciones de abajo vienen de la migración del 09/12/2026. Si todavía
+// no se aplicó, el error de PostgREST no dice nada útil: se traduce.
+function errorDevolucion(error) {
+  const falta = error?.code === "PGRST202"
+    || String(error?.message || "").toLowerCase().includes("could not find the function");
+  return falta ? new Error("Falta aplicar la actualización de devoluciones en la base.") : error;
+}
+
+/** Lo que sobró de una salida vuelve al stock libre de la sede, en el acto.
+ *  No abre reclamo en la obra ni avisa a Compras. */
+export async function devolverAlStock({ snapshotId, cantidad, motivo = "sobrante", detalle = null, sede = null }) {
+  if (!snapshotId) throw new Error("Falta la salida de origen.");
+  const cant = Number(cantidad);
+  if (!Number.isFinite(cant) || cant <= 0) throw new Error("La cantidad que vuelve tiene que ser mayor a cero.");
+  const { data, error } = await supabase.rpc("panol_devolver_al_stock", {
+    p_snapshot_id: snapshotId,
+    p_cantidad: cant,
+    p_motivo: motivo,
+    p_detalle: detalle,
+    p_sede: sede,
+  });
+  if (error) throw errorDevolucion(error);
+  return data;
+}
+
+/** Cierra una devolución abierta metiendo el material al stock:
+ *  "a_stock" (era sobrante), "reparado" o "repuesto" (libre o apartado para la obra). */
+export async function devolucionEntraAlStock(id, estado, { sede = null, paraObra = false, notas = null, motivo = null } = {}) {
+  if (!id || !estado) throw new Error("Faltan datos para pasar la devolución al stock.");
+  const { data, error } = await supabase.rpc("panol_devolucion_entra_al_stock", {
+    p_devolucion_id: id,
+    p_estado: estado,
+    p_sede: sede,
+    p_para_obra: !!paraObra,
+    p_notas: notas,
+    p_motivo: motivo,
+  });
+  if (error) throw errorDevolucion(error);
+  return data;
+}
+
+/** Cuánto ya volvió de una salida (por los dos caminos). */
+export async function fetchDevueltoDeSalida(snapshotId) {
+  if (!snapshotId) return 0;
+  const { data, error } = await supabase
+    .from("panol_devoluciones")
+    .select("cantidad")
+    .eq("snapshot_id", snapshotId);
+  if (error) {
+    if (isMissingTable(error)) return 0;
+    throw error;
+  }
+  return (data ?? []).reduce((suma, fila) => suma + (Number(fila.cantidad) || 0), 0);
 }
 
 export async function resolverDevolucion(id, estado, {
@@ -2918,6 +2976,8 @@ export async function fetchDevoluciones({ soloAbiertas = true } = {}) {
     .order("devuelto_at", { ascending: false });
   if (soloAbiertas) {
     query = query.in("estado", ["devuelto", "en_reparacion", "esperando_reposicion"]);
+  } else {
+    query = query.limit(500);
   }
   const { data, error } = await query;
   if (error) {

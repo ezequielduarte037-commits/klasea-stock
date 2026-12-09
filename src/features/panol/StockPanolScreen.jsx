@@ -11,11 +11,13 @@ import StockWmsPanel from "@/features/panol/StockWmsPanel";
 import MapaPanolTab from "@/features/panol/MapaPanolTab";
 import PanolRetirosDashboard from "@/features/panol/PanolRetirosDashboard";
 import DevolucionesPanel from "@/features/panol/DevolucionesPanel";
+import HojaDevolver from "@/features/panol/devoluciones/HojaDevolver";
+import { destinoDeSalida } from "@/features/panol/devoluciones/devolucionesLogica";
 import NormalizacionIngresosPanel from "@/features/panol/NormalizacionIngresosPanel";
 import ProductosACrearPanel from "@/features/panol/ProductosACrearPanel";
 import { fichasPanolPorConfirmar, productosACrear } from "@/features/panol/productosACrear";
 import PanolTrasladosSedePanel from "@/features/panol/PanolTrasladosSedePanel";
-import { canonicalPanolSede, crearObraExterna, DEVOLUCION_MOTIVOS, DEVOLUCION_NECESITA, DEVOLUCION_RESPONSABLE, fetchConsumibleIds, fetchFichasPanolPendientes, fetchMaterialesEgreso, fetchObrasEgreso, fetchPanolInTransitInventory, fetchPanolReplenishmentCatalog, registrarDevolucion, sinConsumibles } from "@/features/panol/panolApi";
+import { canonicalPanolSede, crearObraExterna, fetchConsumibleIds, fetchFichasPanolPendientes, fetchMaterialesEgreso, fetchObrasEgreso, fetchPanolInTransitInventory, fetchPanolReplenishmentCatalog, sinConsumibles } from "@/features/panol/panolApi";
 import { fmtDate, rowDelta, rowHasRecordedEgreso, rowIsAnulado, rowIsTransit, rowMovementAt, rowSource } from "@/features/panol/panolMovimientos";
 import { nombreDeMovimiento, rowEgresoKind, rowInHistory, rowIsMovimientoEspejo, rowIsReasignacionRetirada, rowIsReasignacionSinObra, rowRecepcionOriginal } from "@/features/panol/stockGrupos";
 import { fetchCierresAbiertosPorObra } from "@/features/panol/obraCierreApi";
@@ -567,15 +569,15 @@ function MovRow({ m, obraById, onDevolucion, isMobile = false }) {
       <span style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, whiteSpace: "nowrap", gridColumn: isMobile ? 2 : "auto", gridRow: isMobile ? 1 : "auto" }}>
         <span style={{ fontFamily: C.mono, fontSize: 14, fontWeight: 750, color: col }}>{meta.sign}{fmtQty(m.cant)} {m.row.unidad || ""}</span>
         {/* Distinto de revertir: revertir deshace un movimiento que no debió
-            existir; esto registra que salió bien y volvió fallado. */}
+            existir; esto registra que salió y volvió (sobró, o vino fallado). */}
         {esSalida && !m.anulado && onDevolucion && (
           <button
             type="button"
             onClick={() => onDevolucion(m.row)}
-            title="Salió bien pero el operario lo devolvió fallado"
-            style={{ border: `1px solid ${C.redB}`, background: C.redL, color: C.red, borderRadius: 8, minHeight: 30, padding: "5px 9px", cursor: "pointer", fontSize: 10.5, fontWeight: 700, fontFamily: C.sans }}
+            title="Volvió al pañol: sobró, o vino fallado"
+            style={{ border: `1px solid ${C.border}`, background: C.panel, color: C.muted, borderRadius: 8, minHeight: 30, padding: "5px 9px", cursor: "pointer", fontSize: 10.5, fontWeight: 700, fontFamily: C.sans }}
           >
-            {isMobile ? "Devolver" : "Generar devolución"}
+            Vuelve al pañol
           </button>
         )}
       </span>
@@ -583,7 +585,7 @@ function MovRow({ m, obraById, onDevolucion, isMobile = false }) {
   );
 }
 
-function MovimientosPanel({ rows = [], obras = [], isMobile = false, consumiblesOcultos = 0 }) {
+function MovimientosPanel({ rows = [], obras = [], isMobile = false, consumiblesOcultos = 0, onCambio }) {
   const [q, setQ] = useState("");
   const [tipo, setTipo] = useState("todos");
   const [desde, setDesde] = useState("");
@@ -594,8 +596,6 @@ function MovimientosPanel({ rows = [], obras = [], isMobile = false, consumibles
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [renderLimit, setRenderLimit] = useState(120);
   const [devolucion, setDevolucion] = useState(null);
-  const [devolucionBusy, setDevolucionBusy] = useState(false);
-  const toastMov = useToast();
 
   const obraById = useMemo(() => new Map((obras || []).map((o) => [o.id, o])), [obras]);
 
@@ -751,7 +751,7 @@ function MovimientosPanel({ rows = [], obras = [], isMobile = false, consumibles
         <div style={{ display: "grid", gap: 6 }}>
           {movimientos.slice(0, renderLimit).map((m) => (
             <MovRow key={m.key} m={m} obraById={obraById} isMobile={isMobile}
-              onDevolucion={(row) => setDevolucion({ row, cantidad: String(Math.abs(Number(row.cantidad) || 0) || ""), motivo: "defectuoso", detalle: "", necesita: "esperando_reposicion", responsable: "sin_definir" })} />
+              onDevolucion={(row) => setDevolucion({ row })} />
           ))}
           {movimientos.length > renderLimit && (
             <button type="button" className="stock-workspace-control" onClick={() => setRenderLimit((value) => Math.min(value + 120, movimientos.length))} style={{ minHeight: 38, border: `1px solid ${C.border}`, background: C.panelSolid, color: C.blue, borderRadius: 9, padding: "8px 12px", cursor: "pointer", fontSize: 11.5, fontWeight: 700, fontFamily: C.sans }}>
@@ -762,126 +762,12 @@ function MovimientosPanel({ rows = [], obras = [], isMobile = false, consumibles
       )}
 
       {devolucion && (
-        <div style={{ position: "fixed", inset: 0, zIndex: 90, background: "rgba(15,23,42,0.42)", display: "grid", placeItems: "center", padding: 16 }}>
-          <div style={{ width: "min(500px, 100%)", border: `1px solid ${C.border}`, background: C.panelSolid, borderRadius: 14, boxShadow: "0 24px 70px rgba(15,23,42,0.25)", overflow: "hidden" }}>
-            <div style={{ padding: "14px 16px", borderBottom: `1px solid ${C.border}` }}>
-              <div style={{ color: C.text, fontSize: 16, fontWeight: 750 }}>Generar devolución</div>
-              <div style={{ color: C.dim, fontSize: 12, marginTop: 3 }}>
-                {devolucion.row.descripcion}
-                {devolucion.row.retirado_por ? ` · lo retiró ${devolucion.row.retirado_por}` : ""}
-              </div>
-            </div>
-
-            <div style={{ padding: 16, display: "grid", gap: 12 }}>
-              <div style={{ display: "grid", gridTemplateColumns: "120px minmax(0,1fr)", gap: 10 }}>
-                <label style={{ display: "grid", gap: 5, minWidth: 0 }}>
-                  <span style={{ color: C.dim, fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.8 }}>Cantidad</span>
-                  <input value={devolucion.cantidad} inputMode="decimal" size={1}
-                    onChange={(e) => setDevolucion((p) => ({ ...p, cantidad: e.target.value }))}
-                    style={{ width: "100%", minWidth: 0, boxSizing: "border-box", background: C.panel, border: `1px solid ${C.border}`, color: C.text, borderRadius: 9, padding: "9px 10px", fontSize: 13, fontFamily: C.mono, outline: "none" }} />
-                </label>
-                <label style={{ display: "grid", gap: 5, minWidth: 0 }}>
-                  <span style={{ color: C.dim, fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.8 }}>Motivo</span>
-                  <select value={devolucion.motivo}
-                    onChange={(e) => setDevolucion((p) => ({ ...p, motivo: e.target.value }))}
-                    style={{ width: "100%", minWidth: 0, boxSizing: "border-box", background: C.panel, border: `1px solid ${C.border}`, color: C.text, borderRadius: 9, padding: "9px 10px", fontSize: 13, fontFamily: C.sans, outline: "none" }}>
-                    {DEVOLUCION_MOTIVOS.map(([valor, label]) => <option key={valor} value={valor}>{label}</option>)}
-                  </select>
-                </label>
-              </div>
-
-              <label style={{ display: "grid", gap: 5, minWidth: 0 }}>
-                <span style={{ color: C.dim, fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.8 }}>Qué le pasa</span>
-                <input value={devolucion.detalle} placeholder="Ej: vino con la rosca pasada" size={1}
-                  onChange={(e) => setDevolucion((p) => ({ ...p, detalle: e.target.value }))}
-                  style={{ width: "100%", minWidth: 0, boxSizing: "border-box", background: C.panel, border: `1px solid ${C.border}`, color: C.text, borderRadius: 9, padding: "9px 10px", fontSize: 13, fontFamily: C.sans, outline: "none" }} />
-              </label>
-
-              <div style={{ display: "grid", gap: 6 }}>
-                <span style={{ color: C.dim, fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.8 }}>Qué necesita</span>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  {DEVOLUCION_NECESITA.map(([valor, label]) => {
-                    const on = devolucion.necesita === valor;
-                    return (
-                      <button key={valor} type="button"
-                        onClick={() => setDevolucion((p) => ({ ...p, necesita: valor }))}
-                        style={{
-                          padding: "7px 12px", borderRadius: 9, cursor: "pointer",
-                          border: `1px solid ${on ? C.blueB : C.border}`,
-                          background: on ? C.blueL : C.panel,
-                          color: on ? C.blue : C.muted,
-                          fontSize: 12, fontWeight: on ? 700 : 650, fontFamily: C.sans,
-                        }}>
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Una rotura nuestra también se registra: el material salió y no
-                  vuelve al stock. Lo que cambia es que no se le puede reclamar
-                  al proveedor, y de eso depende el total del reclamo. */}
-              <div style={{ display: "grid", gap: 6 }}>
-                <span style={{ color: C.dim, fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.8 }}>De quién fue</span>
-                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  {DEVOLUCION_RESPONSABLE.map(([valor, label]) => {
-                    const on = devolucion.responsable === valor;
-                    return (
-                      <button key={valor} type="button"
-                        onClick={() => setDevolucion((p) => ({ ...p, responsable: valor }))}
-                        style={{
-                          padding: "7px 12px", borderRadius: 9, cursor: "pointer",
-                          border: `1px solid ${on ? C.blueB : C.border}`,
-                          background: on ? C.blueL : C.panel,
-                          color: on ? C.blue : C.muted,
-                          fontSize: 12, fontWeight: on ? 700 : 650, fontFamily: C.sans,
-                        }}>
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div style={{ border: `1px solid ${C.cyanB}`, background: C.cyanL, borderRadius: 10, padding: "9px 11px", color: C.muted, fontSize: 11.5, lineHeight: 1.45 }}>
-                Esto <b>no deshace el egreso</b>: el material salió de verdad. Queda apartado sin volver al
-                stock, se avisa a Compras para que definan reparación o reposición, y la obra queda con esa
-                cantidad pendiente.
-              </div>
-            </div>
-
-            <div style={{ padding: "12px 16px", borderTop: `1px solid ${C.border}`, display: "flex", gap: 8, justifyContent: "flex-end" }}>
-              <button type="button" onClick={() => setDevolucion(null)}
-                style={{ border: `1px solid ${C.border}`, background: C.panel, color: C.muted, borderRadius: 9, padding: "8px 14px", cursor: "pointer", fontSize: 12, fontWeight: 650, fontFamily: C.sans }}>
-                Cancelar
-              </button>
-              <button type="button" disabled={devolucionBusy}
-                onClick={async () => {
-                  setDevolucionBusy(true);
-                  try {
-                    await registrarDevolucion({
-                      snapshotId: devolucion.row.id,
-                      cantidad: devolucion.cantidad,
-                      motivo: devolucion.motivo,
-                      detalle: devolucion.detalle || null,
-                      necesita: devolucion.necesita,
-                      responsable: devolucion.responsable,
-                    });
-                    setDevolucion(null);
-                    toastMov?.success?.("Devolución registrada. Compras fue avisado.");
-                  } catch (error) {
-                    toastMov?.error?.(error.message || "No se pudo registrar la devolución.");
-                  } finally {
-                    setDevolucionBusy(false);
-                  }
-                }}
-                style={{ border: `1px solid ${C.redB}`, background: C.redL, color: C.red, borderRadius: 9, padding: "8px 16px", cursor: devolucionBusy ? "default" : "pointer", fontSize: 12, fontWeight: 700, fontFamily: C.sans, opacity: devolucionBusy ? 0.6 : 1 }}>
-                {devolucionBusy ? "Registrando…" : "Registrar devolución"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <HojaDevolver
+          salida={devolucion.row}
+          destino={destinoDeSalida(devolucion.row, obraById)}
+          onCerrar={() => setDevolucion(null)}
+          onListo={() => onCambio?.()}
+        />
       )}
     </div>
   );
@@ -1584,7 +1470,7 @@ export default function StockPanolScreen({ profile, signOut, embedded = false, m
                   </div>
                 </div>
                 {movimientosView === "devoluciones" ? (
-                  <DevolucionesPanel isMobile={isMobile} verPrecios={canSeePrices} />
+                  <DevolucionesPanel rows={rowsSinConsumibles} obras={obras} sede={sedeLocked} verPrecios={canSeePrices} onCambio={cargar} />
                 ) : movimientosView === "a_crear" && isAdmin ? (
                   <ProductosACrearPanel rows={rows} fichasPendientes={fichasPendientes} errorFichas={errorFichas} isMobile={isMobile} toast={toast} onSaved={cargar} onIrAEstandarizacion={() => handleMovimientosView("normalizacion")} onOpenCatalog={(id) => nav(`/catalogo-maestro?material=${id}`)} />
                 ) : movimientosView === "normalizacion" && canNormalize ? (
@@ -1597,7 +1483,7 @@ export default function StockPanolScreen({ profile, signOut, embedded = false, m
                     onOpenCatalog={(materialId) => nav(`/catalogo-maestro?material=${materialId}`)}
                   />
                 ) : (
-                  <MovimientosPanel rows={rowsSinConsumibles} obras={obras} isMobile={isMobile} consumiblesOcultos={consumiblesOcultos} />
+                  <MovimientosPanel rows={rowsSinConsumibles} obras={obras} isMobile={isMobile} consumiblesOcultos={consumiblesOcultos} onCambio={cargar} />
                 )}
               </div>
             )}

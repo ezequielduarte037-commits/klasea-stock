@@ -65,10 +65,6 @@ import {
   marcarMovimientoAnulado,
   registrarCambioUbicacionMaterial,
   retiradoPorNombreCompletoError,
-  DEVOLUCION_MOTIVOS,
-  DEVOLUCION_NECESITA,
-  DEVOLUCION_RESPONSABLE,
-  registrarDevolucion,
   SEDES_PANOL,
   transferirProducto,
   fetchVerificacionesMaterial,
@@ -78,6 +74,8 @@ import {
   vincularMovimientosAMaterial,
 } from "@/features/panol/panolApi";
 import { fetchCierresAbiertosPorObra } from "@/features/panol/obraCierreApi";
+import HojaDevolver from "@/features/panol/devoluciones/HojaDevolver";
+import { destinoDeSalida } from "@/features/panol/devoluciones/devolucionesLogica";
 import { iniciarTrasladoSede, OTRA_SEDE_PANOL } from "@/features/panol/panolTrasladosSedeApi";
 import {
   PANOL_CART_STORAGE_KEY,
@@ -1250,8 +1248,9 @@ function KardexRow({ row, onRevert, busy, obraById, onDevolucion }) {
       {nota && <div className="stk-mov-nota">{nota}</div>}
       {/* Revertir y devolver son cosas distintas y conviven:
             · Revertir  — el movimiento no debió existir. Se deshace.
-            · Devolución — el movimiento estuvo bien, el material salió de
-              verdad, pero volvió fallado. Es un evento nuevo, no un deshacer. */}
+            · Vuelve al pañol — el movimiento estuvo bien, el material salió de
+              verdad y después volvió (sobró, o vino fallado). Es un evento
+              nuevo, no un deshacer. */}
       {(delta !== 0 || (isOut && !isLiberacion && !yaAnulado && onDevolucion)) && (
         <div className="stk-mov-botones">
           {delta !== 0 && (
@@ -1272,12 +1271,12 @@ function KardexRow({ row, onRevert, busy, obraById, onDevolucion }) {
           {isOut && !isLiberacion && !yaAnulado && onDevolucion && (
             <button
               type="button"
-              className="ui-btn ui-btn-peligro"
+              className="ui-btn"
               onClick={() => onDevolucion(row)}
               disabled={busy}
-              title="Salió bien pero el operario lo devolvió fallado"
+              title="Volvió al pañol: sobró, o vino fallado"
             >
-              Generar devolución
+              Vuelve al pañol
             </button>
           )}
         </div>
@@ -2431,7 +2430,6 @@ function ProductDetail({ group, isMobile, obras, sedeLocked, canReceive, canCrea
   const [revertingId, setRevertingId] = useState(null);
   const [reversalTarget, setReversalTarget] = useState(null);
   const [devolucionTarget, setDevolucionTarget] = useState(null);
-  const [devolucionBusy, setDevolucionBusy] = useState(false);
   const [reversalReason, setReversalReason] = useState("");
   const [creatingLocationMaterial, setCreatingLocationMaterial] = useState(false);
   // Toggle C: ocultar filas ya anuladas en el kardex
@@ -2925,7 +2923,7 @@ function ProductDetail({ group, isMobile, obras, sedeLocked, canReceive, canCrea
                     onRevert={(movimiento) => { setReversalTarget(movimiento); setReversalReason(""); }}
                     busy={revertingId === row.id}
                     obraById={obraById}
-                    onDevolucion={(movimiento) => setDevolucionTarget({ row: movimiento, cantidad: String(Math.abs(rowDelta(movimiento)) || ""), motivo: "defectuoso", detalle: "", necesita: "esperando_reposicion", responsable: "sin_definir" })}
+                    onDevolucion={(movimiento) => setDevolucionTarget({ row: movimiento })}
                   />
                 ))}
               </div>
@@ -2962,121 +2960,16 @@ function ProductDetail({ group, isMobile, obras, sedeLocked, canReceive, canCrea
         </div>
       )}
 
-      {/* Devolución: el operario probó el material y volvió fallado. No vuelve a
-          stock — queda apartado y Compras decide si se repara o se reclama. */}
+      {/* Vuelve al pañol: primero se elige si volvió sano (al stock) o fallado
+          (apartado, Compras decide). Ver devoluciones/HojaDevolver. */}
       {devolucionTarget && (
-        <div className="stk-capa" role="dialog" aria-modal="true" aria-label="Generar devolución">
-          <div className="stk-dialogo" style={{ width: "min(500px, 100%)" }}>
-            <div className="stk-dialogo-cab">
-              <div>
-                <div className="stk-dialogo-titulo">Generar devolución</div>
-                <div className="stk-dialogo-sub">
-                  {devolucionTarget.row.descripcion || group.label}
-                  {devolucionTarget.row.retirado_por ? ` · lo retiró ${devolucionTarget.row.retirado_por}` : ""}
-                </div>
-              </div>
-              <button type="button" className="stk-cerrar" onClick={() => setDevolucionTarget(null)} aria-label="Cerrar"><X size={16} aria-hidden="true" /></button>
-            </div>
-
-            <div className="stk-dialogo-cuerpo">
-              <div style={{ display: "grid", gridTemplateColumns: "120px minmax(0,1fr)", gap: 10 }}>
-                <label className="stk-campo">
-                  <span>Cantidad</span>
-                  <input
-                    className="ui-input"
-                    value={devolucionTarget.cantidad}
-                    onChange={(e) => setDevolucionTarget((p) => ({ ...p, cantidad: e.target.value }))}
-                    inputMode="decimal"
-                    size={1}
-                    style={{ fontVariantNumeric: "tabular-nums" }}
-                  />
-                </label>
-                <label className="stk-campo">
-                  <span>Motivo</span>
-                  <select
-                    className="ui-input"
-                    value={devolucionTarget.motivo}
-                    onChange={(e) => setDevolucionTarget((p) => ({ ...p, motivo: e.target.value }))}
-                  >
-                    {DEVOLUCION_MOTIVOS.map(([valor, label]) => <option key={valor} value={valor}>{label}</option>)}
-                  </select>
-                </label>
-              </div>
-
-              <label className="stk-campo">
-                <span>Qué le pasa</span>
-                <input
-                  className="ui-input"
-                  value={devolucionTarget.detalle}
-                  onChange={(e) => setDevolucionTarget((p) => ({ ...p, detalle: e.target.value }))}
-                  size={1}
-                />
-              </label>
-
-              <div className="stk-campo">
-                <span>Qué necesita</span>
-                <div className="stk-opciones-boton">
-                  {DEVOLUCION_NECESITA.map(([valor, label]) => (
-                    <button key={valor} type="button" className={`ui-btn${devolucionTarget.necesita === valor ? " is-activo" : ""}`} aria-pressed={devolucionTarget.necesita === valor} onClick={() => setDevolucionTarget((p) => ({ ...p, necesita: valor }))}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Una rotura nuestra también se registra: el material salió y no
-                  vuelve al stock. Lo que cambia es que no se le puede reclamar
-                  al proveedor, y de eso depende el total del reclamo. */}
-              <div className="stk-campo">
-                <span>De quién fue</span>
-                <div className="stk-opciones-boton">
-                  {DEVOLUCION_RESPONSABLE.map(([valor, label]) => (
-                    <button key={valor} type="button" className={`ui-btn${devolucionTarget.responsable === valor ? " is-activo" : ""}`} aria-pressed={devolucionTarget.responsable === valor} onClick={() => setDevolucionTarget((p) => ({ ...p, responsable: valor }))}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="stk-nota-cian">
-                Queda apartado, <b>no vuelve al stock</b>. Se avisa a Compras para que definan si
-                se manda a reparar o se reclama la reposición, y la obra queda con esa cantidad pendiente.
-              </div>
-            </div>
-
-            <div className="stk-dialogo-pie">
-              <button type="button" className="ui-btn" onClick={() => setDevolucionTarget(null)}>Cancelar</button>
-              <button
-                type="button"
-                className="ui-btn ui-btn-peligro"
-                disabled={devolucionBusy}
-                onClick={async () => {
-                  setDevolucionBusy(true);
-                  try {
-                    await registrarDevolucion({
-                      snapshotId: devolucionTarget.row.id,
-                      cantidad: devolucionTarget.cantidad,
-                      motivo: devolucionTarget.motivo,
-                      detalle: devolucionTarget.detalle || null,
-                      necesita: devolucionTarget.necesita,
-
-                      responsable: devolucionTarget.responsable,
-                    });
-                    setDevolucionTarget(null);
-                    toast?.success?.("Devolución registrada. Compras fue avisado.");
-                    onDone?.();
-                  } catch (error) {
-                    toast?.error?.(error.message || "No se pudo registrar la devolución.");
-                  } finally {
-                    setDevolucionBusy(false);
-                  }
-                }}
-              >
-                {devolucionBusy ? "Registrando…" : "Registrar devolución"}
-              </button>
-            </div>
-          </div>
-        </div>
+        <HojaDevolver
+          salida={devolucionTarget.row}
+          destino={destinoDeSalida(devolucionTarget.row, obraById)}
+          sedeInicial={sedeLocked}
+          onCerrar={() => setDevolucionTarget(null)}
+          onListo={() => onDone?.()}
+        />
       )}
 
       {reversalTarget && (
