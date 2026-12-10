@@ -146,7 +146,8 @@ const SEARCH_STOPWORDS = new Set(["de", "del", "la", "el", "los", "las", "con", 
 function canonicalObraLine(value = "") {
   const raw = String(value || "").trim().toUpperCase();
   if (!raw) return "";
-  const numeric = raw.match(/^K?(\d+)$/);
+  // "K43T" (K43 Tender) es una línea propia: la T queda en el código.
+  const numeric = raw.match(/^K?(\d+T?)$/);
   if (numeric) return numeric[1];
   return raw.replace(/\s+/g, " ");
 }

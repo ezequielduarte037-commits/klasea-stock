@@ -1613,7 +1613,7 @@ function SupplierOrderFields({ entry, onChange }) {
   );
 }
 
-function MaterialFila({ material, categorias, ums, proveedores, obras = [], onChanged, linea = "", initialOpen = false, stockInfo = null, inDrawer = false }) {
+function MaterialFila({ material, categorias, ums, proveedores, obras = [], onChanged, linea = "", initialOpen = false, stockInfo = null, inDrawer = false, planilla = false }) {
   const [editing, setEditing] = useState(initialOpen);
   const [hovered, setHovered] = useState(false);
   const [draft, setDraft] = useState(() => ({ ...material, precio_unitario: inputNumberValue(material.precio_unitario) }));
@@ -1678,12 +1678,60 @@ function MaterialFila({ material, categorias, ums, proveedores, obras = [], onCh
   const lbl = { fontSize: 10, letterSpacing: 0.6, color: C.t2, textTransform: "uppercase", fontWeight: 600, display: "block", marginBottom: 4 };
   const active = editing || hovered;
 
+  // Catálogo completo (10/12): la fila es un renglón de planilla, con una
+  // columna de cantidad por línea. El editor de abajo es el mismo de siempre.
+  const filaPlanilla = planilla ? (
+    <div className={`cat-fila${editing ? " is-abierta" : ""}${review.flag ? " is-revisar" : ""}`}>
+      <button type="button" className="cat-fila-cab" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+        <span className="cat-c-foto"><MaterialThumb material={material} size={40} /></span>
+        <span className="cat-c-nombre">
+          <span className="cat-nombre">{material.descripcion || "(sin descripción)"}</span>
+          <span className="cat-meta">
+            {material.codigo ? <span className="cat-codigo">{material.codigo}</span> : null}
+            <span>{material.proveedor || "Sin proveedor"}</span>
+            {sector ? <span>{sector}</span> : null}
+            {material.es_consumible ? <span className="cat-marca is-cian">Consumible</span> : null}
+            {savedVariants.length > 0 ? <span className="cat-marca is-violeta" title={`Variantes: ${savedVariants.join(" / ")}`}>{savedVariants.length === 1 ? savedVariants[0] : `${savedVariants.length} variantes`}</span> : null}
+            {review.flag ? <span className="cat-marca is-cian" title={review.reason || "Revisar"}>Revisar</span> : null}
+            {toNum(stockInfo?.cantidad) > 0 ? <span className="cat-marca is-verde" title="Stock sin obra asignada">Stock libre {qtyText(stockInfo.cantidad, stockInfo.unidad)}</span> : null}
+          </span>
+          {(lineasConQty.length > 0 || lineasEje.length > 0) && (
+            <span className="cat-meta cat-meta-lineas">
+              {lineasConQty.map((m) => <span key={m}>K{m} {toNum(bom[m])}</span>)}
+              {lineasEje.map((m) => <span key={`${m}-eje`} className="cat-marca is-violeta">K{m} eje {toNum(bomEje[m])}</span>)}
+            </span>
+          )}
+        </span>
+        {MODELOS.map((m) => {
+          const base = toNum(bom[m]);
+          const eje = toNum(bomEje[m]);
+          return (
+            <span key={m} className={`cat-c-linea${linea === m ? " is-foco" : ""}`} data-linea={`K${m}`}
+              title={base || eje ? `K${m}: ${base ? `lleva ${base}` : "no lo lleva siempre"}${eje ? ` · ${eje} si es de línea de eje` : ""}` : `No va en el K${m}`}>
+              {base ? <span className="cat-qty">{base}</span> : eje ? null : <span className="cat-nada">·</span>}
+              {eje ? <span className="cat-eje">{base ? "+" : ""}{eje} eje</span> : null}
+            </span>
+          );
+        })}
+        <span className={`cat-c-precio${precio.amount ? "" : " is-falta"}`} title={precio.amount ? `Precio vigente${precio.proveedor ? ` · ${precio.proveedor}` : ""}` : "Sin precio cargado"}>
+          <span>{precio.text}</span>
+          {material.unidad_medida ? <span className="cat-um">{material.unidad_medida}</span> : null}
+        </span>
+        <span className="cat-c-fin">
+          {material.revisado ? <span className="cat-ok" title="Revisado">✓</span> : null}
+          <ChevronRight size={15} className="cat-flecha" />
+        </span>
+      </button>
+      <span className="cat-c-notas"><NotasQuickButton material={material} onChanged={onChanged} /></span>
+    </div>
+  ) : null;
+
   return (
     <div
-      className={inDrawer ? "obra-material-editor" : undefined}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
+      className={planilla ? `cat-item${editing ? " is-abierta" : ""}` : inDrawer ? "obra-material-editor" : undefined}
+      onMouseEnter={planilla ? undefined : () => setHovered(true)}
+      onMouseLeave={planilla ? undefined : () => setHovered(false)}
+      style={planilla ? undefined : {
         position: "relative",
         border: `1px solid ${editing ? C.blueB : hovered ? C.blueB : review.flag ? C.cyanB : C.b0}`,
         borderRadius: 3,
@@ -1695,8 +1743,9 @@ function MaterialFila({ material, categorias, ums, proveedores, obras = [], onCh
         transition: "background .14s ease, border-color .14s ease, box-shadow .14s ease, transform .14s ease",
       }}
     >
-      <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 3, background: active ? C.blue : "transparent", transition: "background .14s ease" }} />
-      <div onClick={() => setEditing((v) => !v)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px 8px 14px", cursor: "pointer", flexWrap: "wrap" }}>
+      {filaPlanilla}
+      {!planilla && <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 3, background: active ? C.blue : "transparent", transition: "background .14s ease" }} />}
+      {!planilla && <div onClick={() => setEditing((v) => !v)} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 12px 8px 14px", cursor: "pointer", flexWrap: "wrap" }}>
         <MaterialThumb material={material} size={36} />
         <div style={{ flex: "1 1 260px", minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, flexWrap: "wrap" }}>
@@ -1764,11 +1813,11 @@ function MaterialFila({ material, categorias, ums, proveedores, obras = [], onCh
           style={{ ...BTN, padding: "5px 9px", color: editing ? C.blue : C.t2, flexShrink: 0 }}>
           <Pencil size={13} />
         </button>
-      </div>
+      </div>}
 
-      {!editing && (material.links || []).some(link => link.kind === "documento") && <div style={{ padding: "0 12px 12px" }}><MaterialDocuments links={material.links} linea={linea} /></div>}
+      {!planilla && !editing && (material.links || []).some(link => link.kind === "documento") && <div style={{ padding: "0 12px 12px" }}><MaterialDocuments links={material.links} linea={linea} /></div>}
       {editing && (
-        <div style={{ padding: "0 12px 12px", display: "grid", gap: 9 }}>
+        <div className={planilla ? "cat-editor" : undefined} style={planilla ? undefined : { padding: "0 12px 12px", display: "grid", gap: 9 }}>
           <div>
             <span style={lbl}>Descripción</span>
             <input value={draft.descripcion || ""} onChange={(e) => setDraft((d) => ({ ...d, descripcion: e.target.value }))} style={{ ...INP, width: "100%" }} />
@@ -1794,7 +1843,7 @@ function MaterialFila({ material, categorias, ums, proveedores, obras = [], onCh
           <div className="material-editor-pair" style={{ display: "grid", gridTemplateColumns: "minmax(180px, .7fr) minmax(260px, 1fr)", gap: 8, alignItems: "end" }}>
             <div>
               <span style={lbl}>Alias / nombre corto</span>
-              <input value={draft.alias || ""} onChange={(e) => setDraft((d) => ({ ...d, alias: e.target.value }))} placeholder="Opcional" style={{ ...INP, width: "100%" }} />
+              <input value={draft.alias || ""} onChange={(e) => setDraft((d) => ({ ...d, alias: e.target.value }))} style={{ ...INP, width: "100%" }} />
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <MaterialThumb material={{ ...material, imagen_url: draft.imagen_url }} size={46} />
@@ -1897,7 +1946,7 @@ function MaterialFila({ material, categorias, ums, proveedores, obras = [], onCh
           </div>
           <div>
             <span style={lbl}>Observaciones</span>
-            <textarea value={draft.notas || ""} onChange={(e) => setDraft((d) => ({ ...d, notas: e.target.value }))} rows={2} placeholder="Notas sobre este material…" style={{ ...INP, width: "100%", resize: "vertical" }} />
+            <textarea value={draft.notas || ""} onChange={(e) => setDraft((d) => ({ ...d, notas: e.target.value }))} rows={2} style={{ ...INP, width: "100%", resize: "vertical" }} />
           </div>
           <MaterialAddonAssociations material={material} obras={obras} onChanged={onChanged} />
           <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: draft.revisado ? C.green : C.t2 }}>
@@ -2818,7 +2867,7 @@ function ObraAddonModal({ open, obra, obras = [], addon = null, materiales = [],
   , document.body);
 }
 
-function ListaMateriales({ categorias, materiales, selectedId, ums, proveedores, obras = [], onChanged, defaultSoloPendientes = true, compact = false, lineaFija = "", externalQuery = null, onExternalQueryChange = null, hideSearch = false }) {
+function ListaMateriales({ categorias, materiales, selectedId, ums, proveedores, obras = [], onChanged, defaultSoloPendientes = true, compact = false, lineaFija = "", externalQuery = null, onExternalQueryChange = null, hideSearch = false, planilla = false, sectorControl = null }) {
   const [soloPendientes, setSoloPendientes] = useState(defaultSoloPendientes);
   const [q, setQ] = useState("");
   const searchValue = externalQuery ?? q;
@@ -2843,6 +2892,7 @@ function ListaMateriales({ categorias, materiales, selectedId, ums, proveedores,
   const [proveedorTipo, setProveedorTipo] = useState("todos");
   const [rubro, setRubro] = useState("");
   const [consumFiltro, setConsumFiltro] = useState("todos"); // todos | sin | solo
+  const [soloRevisar, setSoloRevisar] = useState(false);
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [, startLineaTransition] = useTransition();
   const linea = lineaFija || lineaState;
@@ -2859,7 +2909,7 @@ function ListaMateriales({ categorias, materiales, selectedId, ums, proveedores,
     [categorias],
   );
 
-  const visibles = useMemo(() => {
+  const baseVisibles = useMemo(() => {
     // Buscador: ignora acentos y exige TODAS las palabras (AND), en descripción/proveedor/código.
     const scope = selectedId ? idsScope(categorias, selectedId) : null;
     const rubroScope = rubro ? idsScope(categorias, rubro) : null;
@@ -2873,13 +2923,28 @@ function ListaMateriales({ categorias, materiales, selectedId, ums, proveedores,
       .filter((m) => !prov || m.proveedor_id === prov || (provNombre && norm(m.proveedor) === provNombre))
       .filter((m) => proveedorTipo === "todos" || proveedorMeta(m.proveedor, proveedores)?.tipo === proveedorTipo)
       .filter((m) => consumFiltro === "todos" || (consumFiltro === "solo" ? m.es_consumible : !m.es_consumible))
-      .filter((m) => !soloPendientes || !priceInfo(m).amount)
-      .filter((m) => matchesFlexibleSearch(deferredSearchValue, ...materialSearchFields(m)))
-      // Consumibles al fondo (no molestan entre los ítems del barco). Sort estable: mantiene el orden por descripción dentro de cada grupo.
-      .sort((a, b) => (a.es_consumible ? 1 : 0) - (b.es_consumible ? 1 : 0));
-  }, [materiales, categorias, deferredSearchValue, selectedId, soloPendientes, lineaLista, prov, proveedores, rubro, proveedorTipo, consumFiltro]);
+      .filter((m) => matchesFlexibleSearch(deferredSearchValue, ...materialSearchFields(m)));
+  }, [materiales, categorias, deferredSearchValue, selectedId, lineaLista, prov, proveedores, rubro, proveedorTipo, consumFiltro]);
 
-  const renderFilterKey = `${deferredSearchValue}|${selectedId}|${soloPendientes}|${lineaLista}|${prov}|${rubro}|${proveedorTipo}|${consumFiltro}`;
+  // "Sin precio" y "A revisar" cuentan sobre lo que dejan los demás filtros:
+  // así el número dice cuántos quedarían al tocarlo.
+  const conteos = useMemo(() => {
+    let sinPrecio = 0;
+    let revisar = 0;
+    for (const m of baseVisibles) {
+      if (!priceInfo(m).amount) sinPrecio += 1;
+      if (reviewInfoForMaterial(m).flag) revisar += 1;
+    }
+    return { sinPrecio, revisar };
+  }, [baseVisibles]);
+
+  const visibles = useMemo(() => baseVisibles
+    .filter((m) => !soloPendientes || !priceInfo(m).amount)
+    .filter((m) => !soloRevisar || reviewInfoForMaterial(m).flag)
+    // Consumibles al fondo (no molestan entre los ítems del barco). Sort estable: mantiene el orden por descripción dentro de cada grupo.
+    .sort((a, b) => (a.es_consumible ? 1 : 0) - (b.es_consumible ? 1 : 0)), [baseVisibles, soloPendientes, soloRevisar]);
+
+  const renderFilterKey = `${deferredSearchValue}|${selectedId}|${soloPendientes}|${soloRevisar}|${lineaLista}|${prov}|${rubro}|${proveedorTipo}|${consumFiltro}`;
   const effectiveRenderLimit = renderState.key === renderFilterKey ? renderState.limit : CATALOG_INITIAL_RENDER;
   const renderedVisibles = useMemo(() => visibles.slice(0, effectiveRenderLimit), [visibles, effectiveRenderLimit]);
   const hiddenVisibleCount = Math.max(0, visibles.length - renderedVisibles.length);
@@ -2952,6 +3017,71 @@ function ListaMateriales({ categorias, materiales, selectedId, ums, proveedores,
       </button>
     </>
   );
+
+  if (planilla) {
+    const lineasTabs = [["", "Todas"], ...MODELOS.map((m) => [m, `K${m}`])];
+    return (
+      <div className="cat-lista">
+        <div className="cat-filtros">
+          <div className="az-tabs cat-lineas" role="tablist" aria-label="Línea">
+            {lineasTabs.map(([val, label]) => (
+              <button type="button" key={val || "todas"} role="tab" aria-selected={linea === val} className="az-tab" onClick={() => cambiarLinea(val)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="cat-selects">
+            {sectorControl}
+            <select className="cat-select" value={prov} onChange={(e) => setProv(e.target.value)} aria-label="Proveedor">
+              <option value="" style={OPT_ST}>Todos los proveedores</option>
+              {provs.map((p) => <option key={p.id} value={p.id} style={OPT_ST}>{p.nombre}</option>)}
+            </select>
+            <ProveedorTipoFilter value={proveedorTipo} onChange={setProveedorTipo} className="cat-select" style={{}} />
+            <select className="cat-select" value={consumFiltro} onChange={(e) => setConsumFiltro(e.target.value)} aria-label="Consumibles">
+              <option value="todos" style={OPT_ST}>Consumibles al final</option>
+              <option value="sin" style={OPT_ST}>Sin consumibles</option>
+              <option value="solo" style={OPT_ST}>Sólo consumibles</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="ws-mat-titulo cat-titulo">
+          <h2>Productos <span>{visibles.length.toLocaleString("es-AR")}</span></h2>
+          <div className="cat-toggles">
+            <button type="button" className="cat-toggle" aria-pressed={soloPendientes} onClick={() => setSoloPendientes((v) => !v)} title="Mostrar sólo los que no tienen precio">
+              <span className="cat-toggle-n">{conteos.sinPrecio.toLocaleString("es-AR")}</span> Sin precio
+            </button>
+            <button type="button" className="cat-toggle" aria-pressed={soloRevisar} onClick={() => setSoloRevisar((v) => !v)} title="Mostrar sólo los marcados para revisar">
+              <span className="cat-toggle-n">{conteos.revisar.toLocaleString("es-AR")}</span> A revisar
+            </button>
+            {lineaPendiente ? <span className="cat-actualizando">Actualizando…</span> : null}
+          </div>
+        </div>
+
+        <div key={listaTransitionKey} className="cat-tabla materiales-list-transition" style={{ "--cat-lineas": MODELOS.length }}>
+          <div className="cat-encabezado" aria-hidden="true">
+            <span />
+            <span>Producto</span>
+            {MODELOS.map((m) => <span key={m} className={`cat-c-linea${lineaLista === m ? " is-foco" : ""}`}>K{m}</span>)}
+            <span className="cat-c-precio">Precio</span>
+            <span />
+          </div>
+          {renderedVisibles.map((material) => (
+            <MaterialFila key={material.id} planilla material={material} categorias={categorias} ums={ums} proveedores={proveedores} obras={obras} onChanged={onChanged} linea={lineaLista} stockInfo={stockInfoFor(material)} />
+          ))}
+          {!visibles.length && <div className="cat-vacio">No hay productos con esos filtros.</div>}
+        </div>
+        <MaterialLoadMore
+          hiddenCount={hiddenVisibleCount}
+          batchSize={CATALOG_RENDER_BATCH}
+          onMore={() => setRenderState((current) => ({
+            key: renderFilterKey,
+            limit: (current.key === renderFilterKey ? current.limit : CATALOG_INITIAL_RENDER) + CATALOG_RENDER_BATCH,
+          }))}
+        />
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -3237,6 +3367,114 @@ const WS_CSS = `
     .materiales-root .ws-obra:nth-child(odd) { border-left: 0; padding-left: 0; }
     .materiales-root .ws-obra { border-top: 1px solid var(--border); }
     .materiales-root .ws-mat-titulo h2 { font-size: 22px; }
+  }
+`;
+
+// Catálogo completo (10/12): planilla con una columna por línea. Mismo aire
+// que la lista de una línea (ws-*): rótulos chicos, filas de 62 px con foto de
+// 40, cifras en Outfit tabular y color sólo en lo que pide atención.
+const CAT_CSS = `
+  .materiales-root .cat-cab { display: flex; align-items: center; justify-content: space-between; gap: 14px 28px; flex-wrap: wrap; }
+  .materiales-root .cat-cab > .cat-buscar { flex: 1 1 360px; min-width: 0; }
+  .materiales-root .cat-acciones { display: flex; gap: 8px; flex-wrap: wrap; }
+  .materiales-root .cat-btn {
+    height: 36px; padding: 0 14px; border: 1px solid var(--border-2); border-radius: 3px; background: transparent; color: var(--text);
+    font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background-color .15s, border-color .15s;
+  }
+  .materiales-root .cat-btn:hover { background: var(--panel); border-color: var(--border-3); }
+  .materiales-root .cat-btn[aria-pressed="true"] { background: var(--panel-2); border-color: var(--text); }
+  .materiales-root .cat-btn.is-primario { background: var(--text); border-color: var(--text); color: var(--bg); }
+  .materiales-root .cat-btn.is-primario:hover { opacity: .88; }
+  .materiales-root .cat-btn-n { margin-left: 4px; font-variant-numeric: tabular-nums; color: var(--dim); }
+  .materiales-root .cat-buscar > input { min-height: 46px; font-size: 16px; padding-right: 34px; }
+  .materiales-root .cat-limpiar { position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; border: 0; background: transparent; color: var(--dim); cursor: pointer; }
+
+  .materiales-root .cat-filtros { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; border-bottom: 1px solid var(--border); }
+  .materiales-root .cat-lineas { border-bottom: 0; gap: 26px; }
+  .materiales-root .cat-selects { display: flex; gap: 6px 18px; flex-wrap: wrap; padding-bottom: 8px; }
+  .materiales-root .cat-select {
+    height: 32px; max-width: 220px; padding: 0 20px 0 0; border: 0 !important; border-radius: 0; background-color: transparent !important;
+    color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer;
+  }
+  .materiales-root .cat-select:hover { color: var(--text); }
+
+  .materiales-root .cat-titulo { margin: 30px 0 12px; }
+  .materiales-root .cat-toggles { display: flex; align-items: baseline; gap: 4px 0; flex-wrap: wrap; }
+  .materiales-root .cat-toggle {
+    display: inline-flex; align-items: baseline; gap: 8px; padding: 2px 16px; border: 0; border-left: 1px solid var(--border); border-radius: 0;
+    background: transparent; color: var(--dim); font: inherit; font-size: 11px; font-weight: 500; letter-spacing: .18em; text-transform: uppercase; cursor: pointer;
+  }
+  .materiales-root .cat-toggle:first-child { border-left: 0; }
+  .materiales-root .cat-toggle:hover { color: var(--text); }
+  .materiales-root .cat-toggle-n { font-size: 17px; font-weight: 300; letter-spacing: 0; font-variant-numeric: tabular-nums; color: var(--text); }
+  .materiales-root .cat-toggle[aria-pressed="true"] { color: var(--cyan); }
+  .materiales-root .cat-toggle[aria-pressed="true"] .cat-toggle-n { color: var(--cyan); }
+  .materiales-root .cat-actualizando { margin-left: 14px; font-size: 12px; color: var(--dim); }
+
+  .materiales-root .cat-tabla { --cat-cols: 52px minmax(0, 1fr) repeat(var(--cat-lineas), 62px) 118px 44px 40px; border-top: 1px solid var(--border-2); }
+  .materiales-root .cat-encabezado {
+    position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: var(--cat-cols); align-items: center; min-height: 36px; padding: 0 4px;
+    background: var(--bg); border-bottom: 1px solid var(--border);
+    font-size: 10px; font-weight: 500; letter-spacing: .2em; text-transform: uppercase; color: var(--dim);
+  }
+  .materiales-root .cat-encabezado > :nth-child(2) { padding-left: 12px; }
+  .materiales-root .cat-item { border-bottom: 1px solid var(--border); }
+  .materiales-root .cat-item.is-abierta { background: var(--panel); }
+  .materiales-root .cat-fila { position: relative; display: flex; align-items: stretch; }
+  .materiales-root .cat-fila::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: transparent; }
+  .materiales-root .cat-fila.is-abierta::before { background: var(--text); }
+  .materiales-root .cat-fila.is-revisar::before { background: var(--cyan); }
+  .materiales-root .cat-fila-cab {
+    flex: 1; min-width: 0; display: grid; grid-template-columns: 52px minmax(0, 1fr) repeat(var(--cat-lineas), 62px) 118px 44px; align-items: center; min-height: 62px; padding: 8px 4px;
+    border: 0; border-radius: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background-color .12s;
+  }
+  .materiales-root .cat-fila-cab:hover { background: var(--panel); }
+  .materiales-root .cat-c-foto { display: flex; justify-content: center; }
+  .materiales-root .cat-c-nombre { min-width: 0; padding: 0 12px; display: grid; gap: 4px; }
+  .materiales-root .cat-nombre {
+    font-size: 14.5px; font-weight: 500; line-height: 1.3; color: var(--text);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .materiales-root .cat-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; font-size: 12px; color: var(--dim); min-width: 0; }
+  .materiales-root .cat-meta > span + span::before { content: "·"; margin: 0 7px; opacity: .6; }
+  .materiales-root .cat-codigo { font-family: var(--font-mono, "JetBrains Mono", monospace); font-size: 11.5px; }
+  .materiales-root .cat-marca { font-size: 11px; font-weight: 500; }
+  .materiales-root .cat-marca.is-cian { color: var(--cyan); }
+  .materiales-root .cat-marca.is-violeta { color: var(--violet); }
+  .materiales-root .cat-marca.is-verde { color: var(--green); }
+  .materiales-root .cat-c-linea { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; text-align: center; min-height: 100%; }
+  .materiales-root .cat-encabezado .cat-c-linea.is-foco { color: var(--text); }
+  .materiales-root .cat-fila-cab .cat-c-linea.is-foco { background: color-mix(in srgb, var(--panel-2) 70%, transparent); }
+  .materiales-root .cat-qty { font-size: 15px; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--text); }
+  .materiales-root .cat-nada { color: var(--subtle, var(--dim)); opacity: .55; }
+  .materiales-root .cat-eje { font-size: 10.5px; font-weight: 500; color: var(--violet); white-space: nowrap; }
+  .materiales-root .cat-c-precio { display: flex; flex-direction: column; align-items: flex-end; padding-right: 6px; font-size: 13.5px; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--muted); }
+  .materiales-root .cat-encabezado .cat-c-precio { display: block; text-align: right; font-size: inherit; color: inherit; }
+  .materiales-root .cat-c-precio.is-falta { color: var(--cyan); }
+  .materiales-root .cat-um { font-size: 11px; color: var(--dim); }
+  .materiales-root .cat-c-fin { display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding-right: 6px; color: var(--dim); }
+  .materiales-root .cat-ok { color: var(--green); font-size: 13px; }
+  .materiales-root .cat-flecha { transition: transform .2s cubic-bezier(.22,1,.36,1); }
+  .materiales-root .cat-fila.is-abierta .cat-flecha { transform: rotate(90deg); color: var(--text); }
+  .materiales-root .cat-c-notas { width: 40px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  .materiales-root .cat-c-notas button { border-color: transparent !important; background: transparent !important; }
+  .materiales-root .cat-editor { display: grid; gap: 10px; padding: 6px 20px 20px 68px; max-width: 1100px; }
+  .materiales-root .cat-meta-lineas { display: none; }
+  .materiales-root .cat-vacio { padding: 28px 0; text-align: center; font-size: 13px; color: var(--dim); }
+
+  @media (max-width: 899px) {
+    .materiales-root .cat-filtros { display: block; }
+    .materiales-root .cat-lineas { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; gap: 22px; }
+    .materiales-root .cat-selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; padding: 6px 0 8px; }
+    .materiales-root .cat-select { width: 100%; max-width: none; height: 38px; font-size: 13.5px; text-overflow: ellipsis; }
+    .materiales-root .cat-encabezado { display: none; }
+    /* En el celular la fila es foto, nombre y precio; las líneas van abajo como texto. */
+    .materiales-root .cat-fila-cab { grid-template-columns: 48px minmax(0, 1fr) auto !important; grid-auto-flow: row; row-gap: 4px; }
+    .materiales-root .cat-fila-cab .cat-c-linea { display: none; }
+    .materiales-root .cat-fila-cab .cat-c-fin { display: none; }
+    .materiales-root .cat-meta-lineas { display: flex; color: var(--muted); }
+    .materiales-root .cat-nombre { font-size: 14px; }
+    .materiales-root .cat-editor { padding: 6px 12px 16px; }
   }
 `;
 
@@ -8700,7 +8938,9 @@ function TarjetaLinea({ linea, dolar, indice, onAbrir }) {
   const cubierto = Math.max(0, Math.min(100, linea.progreso));
   // El color aparece sólo en la línea atrasada; las que van bien quedan en el
   // color del texto, así lo que salta es lo que hay que mirar.
-  const atrasada = cubierto < 80;
+  // Una línea recién dada de alta (43T, 10/12) arranca sin matriz: no está
+  // atrasada, está vacía.
+  const atrasada = linea.items > 0 && cubierto < 80;
   const colorCobertura = atrasada ? C.cyan : C.t1;
   const composicion = [
     linea.ars > 0 ? fmtMoney(linea.ars, "ARS") : null,
@@ -8780,6 +9020,8 @@ function TarjetaLinea({ linea, dolar, indice, onAbrir }) {
               <span style={{ color: C.violet }}>sumando producción…</span>
             ) : linea.secundariosError ? (
               <span style={{ color: C.red }}>producción sin calcular</span>
+            ) : !linea.items ? (
+              <span style={{ color: C.t2 }}>matriz sin cargar</span>
             ) : linea.sinPrecio ? (
               <span style={{ color: atrasada ? C.cyan : C.t2 }}>faltan {linea.sinPrecio} de {linea.items} ítems</span>
             ) : (
@@ -9190,10 +9432,11 @@ function LineasTab({ lineas, obras, categorias, materiales, proveedores, opcione
         @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
         .lineas-grid {
           display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
+          grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 18px;
         }
-        @media (max-width: 1180px) {
+        /* Cuatro líneas desde el 43T (10/12): en 2 × 2 antes que 3 + 1. */
+        @media (max-width: 1500px) {
           .lineas-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
         @media (max-width: 760px) {
@@ -10084,37 +10327,6 @@ function MatrizTab({ categorias, materiales, proveedores, obras = [], onChanged 
     () => (modo === "duplicados" ? findCleanupCandidates(materialesCatalogo ?? [], categorias, sel) : []),
     [modo, materialesCatalogo, categorias, sel],
   );
-  const catalogStats = useMemo(() => {
-    const activos = (materialesCatalogo ?? []).filter(materialActivo);
-    const scope = sel ? idsScope(categorias, sel) : null;
-    const scoped = activos.filter((m) => !scope || materialEnScope(m, scope));
-    return scoped.reduce((acc, material) => {
-      acc.items += 1;
-      if (!priceInfo(material).amount) acc.sinPrecio += 1;
-      if (reviewInfoForMaterial(material).flag) acc.revisar += 1;
-      if (material.es_consumible) acc.consumibles += 1;
-      return acc;
-    }, { items: 0, sinPrecio: 0, revisar: 0, consumibles: 0 });
-  }, [materialesCatalogo, categorias, sel]);
-
-  const actionStyle = (active, color = C.blue, bg = C.blueL, border = C.blueB) => ({
-    ...BTN,
-    height: 40,
-    padding: "0 13px",
-    background: active ? bg : "transparent",
-    border: `1px solid ${active ? border : C.b1}`,
-    color: active ? color : C.t1,
-  });
-
-  // Aire Azimut: el número fino y el rótulo al lado, separados por un pelo.
-  // El color sólo cuando el dato pide atención (`alerta`).
-  const StatPill = ({ label, value, color = C.blue, alerta = false }) => (
-    <span style={{ display: "inline-flex", alignItems: "baseline", gap: 9, padding: "2px 16px", borderLeft: `1px solid ${C.b0}`, whiteSpace: "nowrap" }}>
-      <span style={{ fontSize: 20, fontWeight: 300, lineHeight: 1, fontVariantNumeric: "tabular-nums", color: alerta ? color : C.t0 }}>{Number(value || 0).toLocaleString("es-AR")}</span>
-      <span className="az-rotulo">{label}</span>
-    </span>
-  );
-
   async function crearCategoriaRaiz() {
     const nombre = catForm.root.trim();
     if (!nombre) return;
@@ -10151,115 +10363,47 @@ function MatrizTab({ categorias, materiales, proveedores, obras = [], onChanged 
 
   return (
     <div>
-      {/* Aire Azimut: sin caja; el buscador es una línea y los totales van
-          como ficha, separados por un pelo. Todo en el mismo lugar. */}
-      <div style={{ marginBottom: 22, display: "grid", gap: 20 }}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 360px), 1fr))", gap: 16, alignItems: "center" }}>
-          <div style={{ position: "relative", minWidth: 0 }}>
-            <Search size={18} style={{ position: "absolute", left: 0, top: "50%", transform: "translateY(-50%)", color: C.t2 }} />
-            <input
-              autoFocus
-              value={catalogQ}
-              onChange={(e) => {
-                setCatalogQ(e.target.value);
-                if (modo !== "lista") setModo("lista");
-              }}
-              placeholder="Buscar en todo el catalogo: material, codigo, proveedor, rubro..."
-              style={{
-                ...INP,
-                width: "100%",
-                height: 46,
-                paddingLeft: 30,
-                paddingRight: catalogQ ? 40 : 0,
-                borderRadius: 0,
-                fontSize: 16,
-                fontWeight: 300,
-                letterSpacing: ".01em",
-                background: "transparent",
-                border: 0,
-                borderBottom: `1px solid ${catalogQ ? C.t0 : C.b1}`,
-              }}
-            />
-            {catalogQ && (
-              <button type="button" onClick={() => setCatalogQ("")} title="Limpiar busqueda" style={{ position: "absolute", right: 0, top: "50%", transform: "translateY(-50%)", width: 30, height: 30, borderRadius: 3, border: 0, background: "transparent", color: C.t2, cursor: "pointer" }}>
-                <X size={14} />
-              </button>
-            )}
-          </div>
-          <div style={{ display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end" }}>
-            <button
-              type="button"
-              onClick={() => {
-                setModo("lista");
-                setAltaOpen(true);
-              }}
-              style={{ ...BTN_PRIMARY, height: 40, padding: "0 14px" }}
-              title="Crear un material nuevo en el catalogo completo"
-            >
-              <PackagePlus size={14} /> Crear item
-            </button>
-            <button type="button" onClick={() => setModo("lista")} style={actionStyle(modo === "lista", C.blue, C.blueL, C.blueB)}>
-              <FileText size={14} /> Lista
-            </button>
-            <button type="button" onClick={() => { setCatalogQ(""); setModo("duplicados"); }} style={actionStyle(modo === "duplicados", C.cyan, C.cyanL, C.cyanB)}>
-              <RefreshCw size={14} /> Duplicados {modo === "duplicados" ? <span style={{ fontFamily: C.mono, marginLeft: 2 }}>{duplicateGroups.length}</span> : null}
-            </button>
-            <button type="button" onClick={() => setShowCatTools((v) => !v)} style={actionStyle(showCatTools, C.violet, "var(--violet-soft)", `${C.violet}55`)}>
-              <Plus size={14} /> Organizar
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowPrecios(true)}
-              style={{ ...actionStyle(false), background: C.greenL, borderColor: C.greenB, color: C.green }}
-              title="Leer factura, remito, presupuesto, foto o PDF con IA y aplicar precios a materiales existentes"
-            >
-              <Upload size={14} /> Cargar precios
-            </button>
-          </div>
-        </div>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <select
-            value={sel}
+      {/* Catálogo completo rehecho (10/12): el buscador es una línea y al
+          lado una sola acción llena; el resto de los botones son neutros.
+          Los filtros y los números van con la lista. */}
+      <div className="cat-cab">
+        <label className="az-buscar cat-buscar">
+          <Search size={16} />
+          <input
+            autoFocus
+            value={catalogQ}
             onChange={(e) => {
-              setSel(e.target.value);
+              setCatalogQ(e.target.value);
               if (modo !== "lista") setModo("lista");
             }}
-            style={{
-              ...INP,
-              width: 250,
-              maxWidth: "100%",
-              height: 34,
-              fontSize: 12.5,
-              color: sel ? C.t0 : C.t2,
-              paddingLeft: 12,
-              marginRight: 4,
-            }}
-            title="Sector del catalogo"
-          >
-            <option value="" style={OPT_ST}>Sector: Todos ({countDe("")})</option>
-            {sectorOptions.map(({ root, subs: childOptions }) => (
-              <optgroup key={root.id} label={root.nombre}>
-                <option value={root.id} style={OPT_ST}>Todo {root.nombre} ({countDe(root.id)})</option>
-                {childOptions.map((sub) => (
-                  <option key={sub.id} value={sub.id} style={OPT_ST}>{sub.nombre} ({countDe(sub.id)})</option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-          <StatPill label={sel ? selCat?.nombre || "Sector" : "Catalogo"} value={catalogStats.items} />
-          <StatPill label="Sin precio" value={catalogStats.sinPrecio} color={C.cyan} alerta={catalogStats.sinPrecio > 0} />
-          <StatPill label="A revisar" value={catalogStats.revisar} color={C.cyan} alerta={catalogStats.revisar > 0} />
-          <StatPill label="Consumibles" value={catalogStats.consumibles} />
-          <span style={{ marginLeft: "auto", fontSize: 12, color: C.t3, fontWeight: 300 }}>
-            {catalogQ ? "Busqueda activa" : "Busca primero; filtra despues si hace falta."}
-          </span>
+            placeholder="Buscar"
+            aria-label="Buscar en el catálogo"
+          />
+          {catalogQ && (
+            <button type="button" className="cat-limpiar" onClick={() => setCatalogQ("")} title="Limpiar búsqueda">
+              <X size={14} />
+            </button>
+          )}
+        </label>
+        <div className="cat-acciones">
+          <button type="button" className="cat-btn is-primario" onClick={() => { setModo("lista"); setAltaOpen(true); }}>
+            <PackagePlus size={14} /> Crear producto
+          </button>
+          <button type="button" className="cat-btn" onClick={() => setShowPrecios(true)} title="Leer una factura, remito, presupuesto, foto o PDF y aplicar los precios">
+            <Upload size={14} /> Cargar precios
+          </button>
+          <button type="button" className="cat-btn" aria-pressed={modo === "duplicados"} onClick={() => { if (modo === "duplicados") { setModo("lista"); return; } setCatalogQ(""); setModo("duplicados"); }}>
+            <Copy size={14} /> Duplicados{modo === "duplicados" ? <span className="cat-btn-n">{duplicateGroups.length}</span> : null}
+          </button>
+          <button type="button" className="cat-btn" aria-pressed={showCatTools} onClick={() => setShowCatTools((v) => !v)}>
+            <Settings2 size={14} /> Sectores
+          </button>
         </div>
       </div>
-      {showCatTools && <div style={{ border: `1px solid ${C.b0}`, borderRadius: 3, background: C.s0, padding: 12, display: "grid", gap: 10, marginTop: 12 }}>
+      {showCatTools && <div style={{ border: `1px solid ${C.b0}`, borderRadius: 3, padding: 14, display: "grid", gap: 12, marginTop: 16 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
           <div>
-            <div style={{ fontSize: 13, fontWeight: 600, color: C.t0 }}>Organizar catalogo</div>
-            <div style={{ fontSize: 11.5, color: C.t2, marginTop: 2 }}>Crear sectores y subsectores sin ensuciar la vista diaria.</div>
+            <div style={{ fontSize: 13, fontWeight: 600, color: C.t0 }}>Sectores del catálogo</div>
           </div>
           <button type="button" onClick={() => setShowCatTools(false)} style={{ ...BTN, padding: "5px 9px", color: C.t2 }}>
             <X size={13} /> Cerrar
@@ -10267,22 +10411,22 @@ function MatrizTab({ categorias, materiales, proveedores, obras = [], onChanged 
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 10 }}>
         <div style={{ border: `1px solid ${C.b0}`, borderRadius: 3, background: C.bg, padding: 12, display: "grid", gap: 8 }}>
-          <div style={{ fontSize: 11, color: C.t2, fontWeight: 600, textTransform: "uppercase" }}>Nueva categoria</div>
+          <div className="az-rotulo">Sector nuevo</div>
           <div style={{ display: "flex", gap: 8 }}>
-            <input value={catForm.root} onChange={(e) => setCatForm((f) => ({ ...f, root: e.target.value }))} placeholder="Ej: Seguridad" style={{ ...INP, flex: 1, height: 38 }} />
-            <button type="button" onClick={crearCategoriaRaiz} disabled={!catForm.root.trim() || catBusy === "root"} style={{ ...BTN_GREEN, padding: "8px 12px", whiteSpace: "nowrap" }}>
-              + Categoria
+            <input value={catForm.root} onChange={(e) => setCatForm((f) => ({ ...f, root: e.target.value }))} style={{ ...INP, flex: 1, height: 38 }} />
+            <button type="button" onClick={crearCategoriaRaiz} disabled={!catForm.root.trim() || catBusy === "root"} style={{ ...WS_BTN, height: 38 }}>
+              Crear
             </button>
           </div>
         </div>
         <div style={{ border: `1px solid ${C.b0}`, borderRadius: 3, background: C.bg, padding: 12, display: "grid", gap: 8 }}>
-          <div style={{ fontSize: 11, color: C.t2, fontWeight: 600, textTransform: "uppercase" }}>
-            Nueva subcategoria {parentParaSub ? `en ${parentParaSub.nombre}` : ""}
+          <div className="az-rotulo">
+            Subsector{parentParaSub ? ` de ${parentParaSub.nombre}` : ""}
           </div>
           <div style={{ display: "flex", gap: 8 }}>
-            <input value={catForm.sub} onChange={(e) => setCatForm((f) => ({ ...f, sub: e.target.value }))} placeholder="Ej: Bombas de achique" style={{ ...INP, flex: 1, height: 38 }} />
-            <button type="button" onClick={crearSubcategoriaActiva} disabled={!catForm.sub.trim() || !parentParaSub || catBusy === "sub"} style={{ ...BTN, padding: "8px 12px", whiteSpace: "nowrap", color: C.blue, borderColor: C.blueB, background: C.blueL }}>
-              + Subcategoria
+            <input value={catForm.sub} onChange={(e) => setCatForm((f) => ({ ...f, sub: e.target.value }))} style={{ ...INP, flex: 1, height: 38 }} />
+            <button type="button" onClick={crearSubcategoriaActiva} disabled={!catForm.sub.trim() || !parentParaSub || catBusy === "sub"} style={{ ...WS_BTN, height: 38 }}>
+              Crear
             </button>
           </div>
         </div>
@@ -10298,7 +10442,7 @@ function MatrizTab({ categorias, materiales, proveedores, obras = [], onChanged 
           soloPrecios
         />
       )}
-      <div style={{ marginTop: 16 }}>
+      <div style={{ marginTop: 22 }}>
         {modo === "duplicados" ? (
           <DuplicadosCatalogo groups={duplicateGroups} cleanupCandidates={cleanupCandidates} categorias={categorias} ums={ums} proveedores={proveedores} onChanged={onChanged} />
         ) : (
@@ -10326,9 +10470,28 @@ function MatrizTab({ categorias, materiales, proveedores, obras = [], onChanged 
               onChanged={onChanged}
               defaultSoloPendientes={false}
               compact
+              planilla
               externalQuery={catalogQ}
               onExternalQueryChange={setCatalogQ}
               hideSearch
+              sectorControl={(
+                <select
+                  className="cat-select"
+                  value={sel}
+                  onChange={(e) => setSel(e.target.value)}
+                  aria-label="Sector"
+                >
+                  <option value="" style={OPT_ST}>Todos los sectores ({countDe("")})</option>
+                  {sectorOptions.map(({ root, subs: childOptions }) => (
+                    <optgroup key={root.id} label={root.nombre}>
+                      <option value={root.id} style={OPT_ST}>Todo {root.nombre} ({countDe(root.id)})</option>
+                      {childOptions.map((sub) => (
+                        <option key={sub.id} value={sub.id} style={OPT_ST}>{sub.nombre} ({countDe(sub.id)})</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              )}
             />
           </>
         )}
@@ -10456,6 +10619,7 @@ export default function MaterialesScreen({ profile }) {
       <style>{`
         :where(.materiales-root) button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
         ${WS_CSS}
+        ${CAT_CSS}
         /* Aire Azimut: las pestañas son texto con una línea fina (az-tabs y
            az-tab en index.css). Acá sólo queda lo propio de esta barra: el
            menú "Más" se despliega por encima del contenido. */

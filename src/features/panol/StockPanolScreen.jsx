@@ -70,7 +70,7 @@ function lineaKeyFromObra(obra = {}) {
   const normalizeLine = (value) => {
     const raw = String(value || "").trim().toUpperCase();
     if (!raw) return "";
-    const numeric = raw.match(/^K?(\d+)$/);
+    const numeric = raw.match(/^K?(\d+T?)$/);
     return numeric ? numeric[1] : raw;
   };
   const modelo = normalizeLine(obra.modelo || obra.linea_nombre);

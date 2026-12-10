@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 
-export const MODELOS = ["37", "52", "55"];
+// Líneas con lista matriz, por eslora. 43T = K43 Tender (alta 10/12/2026).
+export const MODELOS = ["37", "43T", "52", "55"];
 
 export const TARGET_SECTORES = [
   { sheet: "LAMINACIÓN", nombre: "Laminación", orden: 1 },

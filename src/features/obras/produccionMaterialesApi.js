@@ -9,7 +9,8 @@ const numberOr = (value, fallback = 1) => {
 };
 
 export function catalogModelForLine(linea) {
-  const match = String(linea?.nombre || "").match(/\d+/);
+  // "K43T" (K43 Tender) tiene matriz propia: la T queda en el código.
+  const match = String(linea?.nombre || "").toUpperCase().match(/\d+T?/);
   return match?.[0]?.replace(/^0+(?=\d)/, "") || "";
 }
 

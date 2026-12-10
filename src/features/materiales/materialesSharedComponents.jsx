@@ -49,9 +49,9 @@ function ProveedorSelect({ value, textValue, proveedores, onChange, onCreated })
   );
 }
 
-function ProveedorTipoFilter({ value, onChange, style }) {
+function ProveedorTipoFilter({ value, onChange, style, className }) {
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} style={style} title="Tipo de proveedor">
+    <select value={value} onChange={(e) => onChange(e.target.value)} style={style} className={className} title="Tipo de proveedor">
       <option value="todos" style={OPT_ST}>Tipo proveedor: todos</option>
       {PROVEEDOR_TIPOS.map((tipo) => (
         <option key={tipo} value={tipo} style={OPT_ST}>{proveedorTipoUi(tipo)?.label || tipo}</option>
