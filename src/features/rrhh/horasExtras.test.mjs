@@ -33,3 +33,18 @@ test("mantiene el corte y el redondeo de lunes a viernes y el criterio de doming
   assert.deepEqual(calcularExtras({ ...turno, salida: 17 * 60 + 45 }), { extra: 120, sabado100: 0 });
   assert.deepEqual(calcularExtras({ ...turno, diaSemana: 0, salida: 18 * 60 }), { extra: 0, sabado100: 0 });
 });
+
+test("calcula extras comunes con solo salida cuando fichar es opcional", () => {
+  const turno = { diaSemana: 3, entrada: null, fichadaOpcional: true };
+  for (const [hora, minuto, esperado] of [[16, 0, 0], [16, 29, 0], [16, 30, 30], [17, 50, 120], [18, 19, 150], [19, 0, 180]]) {
+    assert.deepEqual(calcularExtras({ ...turno, salida: hora * 60 + minuto }), { extra: esperado, sabado100: 0 });
+  }
+});
+
+test("conserva la entrada real y requiere las dos fichadas cuando no aplica solo salida", () => {
+  const turno = { diaSemana: 4, entrada: null, salida: 18 * 60 + 19, fichadaOpcional: true };
+  assert.equal(calcularExtras({ ...turno, entrada: 17 * 60 }).extra, 90);
+  for (const cambio of [{ fichadaOpcional: false }, { feriado: true }, { diaSemana: 6 }, { diaSemana: 0 }, { salida: null }]) {
+    assert.deepEqual(calcularExtras({ ...turno, ...cambio }), { extra: 0, sabado100: 0 });
+  }
+});

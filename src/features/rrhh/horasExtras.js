@@ -16,13 +16,16 @@ function redondearExtra(minutos) {
   return (bloques + Number(resto >= EXTRA_MINIMA_MIN - EXTRA_TOLERANCIA_MIN)) * EXTRA_MINIMA_MIN;
 }
 
-export function calcularExtras({ diaSemana, entrada, salida, feriado, ausencias = [] }) {
-  if (feriado || diaSemana === 0 || entrada == null || salida == null) {
+export function calcularExtras({ diaSemana, entrada, salida, feriado, fichadaOpcional = false, ausencias = [] }) {
+  if (feriado || diaSemana === 0 || salida == null) {
     return { extra: 0, sabado100: 0 };
   }
   if (diaSemana !== 6) {
-    return { extra: redondearExtra(Math.max(0, salida - Math.max(entrada, CORTE_LUNES_A_VIERNES))), sabado100: 0 };
+    const inicio = entrada == null && fichadaOpcional ? CORTE_LUNES_A_VIERNES : entrada;
+    const extra = inicio == null ? 0 : redondearExtra(Math.max(0, salida - Math.max(inicio, CORTE_LUNES_A_VIERNES)));
+    return { extra, sabado100: 0 };
   }
+  if (entrada == null) return { extra: 0, sabado100: 0 };
 
   function minutosEnTramo(desde, hasta) {
     const inicio = Math.max(entrada, desde);

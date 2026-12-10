@@ -12,6 +12,7 @@ import { puedeMostrarMarcaciones } from "./presentismoRango";
 import useFeriados from "./useFeriados";
 
 const SABADO_100 = "Sábado al 100%";
+const EXTRA_SOLO_SALIDA = `Solo salida. Extras desde las ${EXTRA_DESDE}`;
 
 function safeText(value) {
   return String(value ?? "").toLowerCase();
@@ -386,17 +387,20 @@ export default function ExtrasTab({ empleados, contratistas }) {
       const tramos = requiereTramos ? tramosDelDia(m.fichadas) : null;
       const { entrada, salida, min } = requiereTramos ? resumenFeriado(m, tramos)
         : { entrada: m.entrada, salida: m.salida, min: duracionMin(m) };
-      if (min == null && !requiereTramos) continue;
+      const entradaMin = min == null ? null : timeToMin(entrada);
       const sabadoIncompleto = sabado && min == null;
       const { extra, sabado100 } = calcularExtras({
         diaSemana: dow,
-        entrada: min == null ? null : timeToMin(entrada),
+        entrada: entradaMin,
         salida: timeToMin(salida),
         feriado,
+        fichadaOpcional: emp.ficha === false,
         ausencias: sabado && !m.editado_por ? tramos.ausencias.map(({ desde, hasta }) => ({
           desde: timeToMin(desde), hasta: timeToMin(hasta),
         })) : [],
       });
+      if (min == null && !requiereTramos && extra === 0) continue;
+      const soloSalida = entradaMin == null && extra > 0;
       let row = map.get(emp.id);
       if (!row) {
         row = { emp, dias: 0, totalMin: 0, extraMin: 0, sabado100Min: 0, sabadosIncompletos: 0, feriadoMin: 0, feriadosIncompletos: 0, detalle: [] };
@@ -411,7 +415,7 @@ export default function ExtrasTab({ empleados, contratistas }) {
         if (min == null) row.feriadosIncompletos += 1;
         else row.feriadoMin += min;
       }
-      row.detalle.push({ key: m.id, fecha: m.fecha, min, extra, sabado100, sabadoIncompleto, feriado, entrada, salida, sede: m.sede });
+      row.detalle.push({ key: m.id, fecha: m.fecha, min, extra, sabado100, sabadoIncompleto, feriado, entrada, salida, soloSalida, sede: m.sede });
     }
     return [...map.values()]
       .filter(r => r.extraMin >= EXTRA_MINIMA_MIN || r.sabado100Min > 0 || r.sabadosIncompletos > 0 || r.detalle.some(d => d.feriado))
@@ -481,9 +485,10 @@ export default function ExtrasTab({ empleados, contratistas }) {
         extra: d.extra > 0 ? minToHM(d.extra) : "",
         horasSabado100: d.sabado100 > 0 ? minToHM(d.sabado100) : "",
         horasFeriado: d.feriado && d.min != null ? minToHM(d.min) : "",
-        obs: d.feriado ? `${estadoDiaEspecial(d.feriado, true, d.min == null)} · ${d.feriado.nombre}`
-          : d.sabadoIncompleto ? "Fichada de sábado incompleta"
-            : d.sabado100 > 0 ? `${SABADO_100} desde las ${SABADO_100_DESDE}` : "",
+        obs: d.soloSalida ? EXTRA_SOLO_SALIDA
+          : d.feriado ? `${estadoDiaEspecial(d.feriado, true, d.min == null)} · ${d.feriado.nombre}`
+            : d.sabadoIncompleto ? "Fichada de sábado incompleta"
+              : d.sabado100 > 0 ? `${SABADO_100} desde las ${SABADO_100_DESDE}` : "",
       });
     }
     return out;
@@ -515,8 +520,7 @@ export default function ExtrasTab({ empleados, contratistas }) {
     }
 
     const periodo = `${fmtFecha(desde)} - ${fmtFecha(hasta)}`;
-    const sinAsignar = ordenadas.filter(row => row.emp.grupo !== "casa" && row.emp.grupo !== "contratista"
-      && (row.sabado100Min > 0 || row.sabadosIncompletos > 0 || row.detalle.some(d => d.feriado)))
+    const sinAsignar = ordenadas.filter(row => row.emp.grupo !== "casa" && row.emp.grupo !== "contratista")
       .flatMap(r => rowsEmpleado(r));
     exportStyledXlsx(`horas_extras_${desde}_${hasta}.xlsx`, [
       { name: "Casa", ...buildExtrasSheet({ title: "GENTE DE LA CASA", periodo, rows: casaRows, includeJefe: false }) },
@@ -628,7 +632,10 @@ function FilaExtra({ r, open, onToggle }) {
                   border: `1px solid ${resaltado ? C.redB : d.extra > 0 ? "rgba(34,211,238,0.25)" : C.b0}`,
                   color: resaltado ? C.red : d.extra > 0 ? C.cyan : C.t2,
                 }}>
-                  {fmtFechaCorta(d.fecha)} · {hhmm(d.entrada) || "-"}{d.salida ? `-${hhmm(d.salida)}` : " · sin salida"}{d.extra > 0 && ` · ${minToHM(d.extra)} común`}
+                  {fmtFechaCorta(d.fecha)} · {d.soloSalida ? hhmm(d.salida) : hhmm(d.entrada) || "-"}
+                  {!d.soloSalida && (d.salida ? `-${hhmm(d.salida)}` : " · sin salida")}
+                  {d.extra > 0 && ` · ${minToHM(d.extra)} común`}
+                  {d.soloSalida && ` · ${EXTRA_SOLO_SALIDA}`}
                   {d.sabado100 > 0 && ` · ${minToHM(d.sabado100)} al 100%`}
                   {d.sabadoIncompleto && " · Fichada incompleta"}
                   {d.feriado && ` · ${estadoDiaEspecial(d.feriado, true, d.min == null)}${d.min == null ? "" : ` · ${minToHM(d.min)}`}`}
