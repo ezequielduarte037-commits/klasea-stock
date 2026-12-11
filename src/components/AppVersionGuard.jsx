@@ -66,12 +66,16 @@ export default function AppVersionGuard() {
         buildIdInicial.current = nuevo;
         return;
       }
-      if (nuevo !== buildIdInicial.current) setHayNueva(true);
+      if (nuevo === buildIdInicial.current) return;
+      // La TV de Oficina Técnica (/tv/...) no tiene a nadie que toque el cartel
+      // ni formularios que perder: ahí se actualiza sola.
+      if (window.location.pathname.startsWith("/tv/")) { actualizar(); return; }
+      setHayNueva(true);
     } catch {
       // Sin internet, o Vercel todavía sirviendo el deploy anterior: no se avisa
       // nada. Un falso positivo acá entrena a la gente a ignorar el cartel.
     }
-  }, []);
+  }, [actualizar]);
 
   useEffect(() => {
     // Restos de un service worker viejo: si quedó uno registrado, sirve los

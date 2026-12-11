@@ -21,7 +21,7 @@ export function Cielo({ tipo = "nublado", intensidad = 50, semilla = 1, w = 340,
   const inten = Math.max(0, Math.min(100, Number(intensidad) || 0));
   const llueve = tipo === "lluvia" || tipo === "tormenta";
   // Menos gotas que en el diseño: la tele es un equipo básico.
-  const cantGotas = !llueve ? 0 : Math.round(Math.max(6, (tipo === "tormenta" ? 46 : 38) * inten / 100) * w / 340);
+  const cantGotas = !llueve ? 0 : Math.min(60, Math.round(Math.max(6, (tipo === "tormenta" ? 46 : 38) * inten / 100) * w / 340));
   const fondos = {
     lluvia: "linear-gradient(180deg, rgba(126,179,255,0.10), transparent 70%)",
     tormenta: "linear-gradient(180deg, rgba(167,139,250,0.16), rgba(29,78,216,0.05) 60%, transparent)",
@@ -30,7 +30,7 @@ export function Cielo({ tipo = "nublado", intensidad = 50, semilla = 1, w = 340,
   };
   const conSol = tipo === "sol" || tipo === "nublado";
   return (
-    <div style={{ position: "absolute", inset: 0, overflow: "hidden", background: fondos[tipo] || "transparent", pointerEvents: "none" }} aria-hidden="true">
+    <div style={{ position: "absolute", inset: 0, overflow: "hidden", background: fondos[tipo] || "transparent", pointerEvents: "none", "--nube-hasta": `${w + 220}px` }} aria-hidden="true">
       {conSol && <>
         <div className="c-latido" style={{ position: "absolute", right: -140, top: -140, width: 360, height: 360, borderRadius: "50%", background: "radial-gradient(circle, rgba(238,241,246,0.22) 0%, rgba(126,179,255,0.10) 38%, transparent 68%)" }} />
         <svg className="c-giro" style={{ position: "absolute", right: -150, top: -150, width: 380, height: 380 }} viewBox="-100 -100 200 200">
@@ -86,73 +86,68 @@ function Papelitos({ colores, azar, cantidad = 14 }) {
   ));
 }
 
-export function FondoFeriado({ tipo = "otro", w = 340 }) {
-  const azar = azarCon(3);
+// Versión acostada, para la fila de un día en la semana (todo el ancho, poco alto).
+export function FondoFeriadoFila({ tipo = "otro", w = 1800, h = 200 }) {
+  const azar = azarCon(5);
   const pal = PALETA[tipo] || PALETA.otro;
   const fondos = {
-    navidad: "linear-gradient(180deg, rgba(52,211,153,0.08), transparent 45%, rgba(244,114,182,0.06))",
-    anio: "radial-gradient(120% 60% at 50% 30%, rgba(167,139,250,0.14), transparent 70%)",
-    patria: "linear-gradient(180deg, rgba(117,170,219,0.12), transparent 60%)",
-    carnaval: "radial-gradient(120% 60% at 50% 30%, rgba(244,114,182,0.12), transparent 70%)",
-    otro: "radial-gradient(120% 60% at 50% 30%, rgba(126,179,255,0.10), transparent 70%)",
+    navidad: "linear-gradient(90deg, rgba(52,211,153,0.10), transparent 55%, rgba(244,114,182,0.08))",
+    anio: "radial-gradient(70% 120% at 50% 40%, rgba(167,139,250,0.16), transparent 70%)",
+    patria: "linear-gradient(90deg, rgba(117,170,219,0.16), transparent 60%)",
+    carnaval: "radial-gradient(70% 120% at 50% 40%, rgba(244,114,182,0.14), transparent 70%)",
+    otro: "radial-gradient(70% 120% at 50% 40%, rgba(126,179,255,0.12), transparent 70%)",
   };
-  const curva = (y0, yc) => Array.from({ length: 9 }, (_, i) => {
-    const t = (i + 0.5) / 9;
-    return { x: Math.round(t * w), y: Math.round((1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * yc + t * t * y0) };
+  const focos = Array.from({ length: 22 }, (_, i) => {
+    const t = (i + 0.5) / 22;
+    return { x: Math.round(t * w), y: Math.round(10 + 22 * Math.sin(t * Math.PI * 6) ** 2) };
   });
   return (
     <div style={{ position: "absolute", inset: 0, overflow: "hidden", background: fondos[tipo], pointerEvents: "none" }} aria-hidden="true">
       {tipo === "navidad" && <>
-        <svg style={{ position: "absolute", left: 0, top: 160 }} width={w} height="140" viewBox={`0 0 ${w} 140`}>
-          <path d={`M0 14 Q${w / 2} 110 ${w} 14`} fill="none" stroke="rgba(160,176,210,0.35)" strokeWidth="1.5" />
-          <path d={`M0 44 Q${w / 2} 150 ${w} 44`} fill="none" stroke="rgba(160,176,210,0.25)" strokeWidth="1.5" />
-          {[...curva(14, 110), ...curva(44, 150)].map((p, i) => (
+        <svg style={{ position: "absolute", left: 0, top: 0 }} width={w} height="50" viewBox={`0 0 ${w} 50`}>
+          <path d={focos.map((p, i) => `${i ? "L" : "M"}${p.x} ${p.y}`).join(" ")} fill="none" stroke="rgba(160,176,210,0.3)" strokeWidth="1.5" />
+          {focos.map((p, i) => (
             <g key={i}>
-              <circle className="f-titila" cx={p.x} cy={p.y} r="11" fill={pal[i % 4]} opacity=".25" style={{ animationDelay: `${(-(i * 0.37) % 1.6).toFixed(2)}s` }} />
+              <circle className="f-titila" cx={p.x} cy={p.y} r="10" fill={pal[i % 4]} opacity=".25" style={{ animationDelay: `${(-(i * 0.37) % 1.6).toFixed(2)}s` }} />
               <circle className="f-titila" cx={p.x} cy={p.y} r="5" fill={pal[i % 4]} style={{ animationDelay: `${(-(i * 0.37) % 1.6).toFixed(2)}s` }} />
             </g>
           ))}
         </svg>
-        <svg style={{ position: "absolute", left: 0, bottom: 0 }} width={w} height="270" viewBox="0 0 340 360" preserveAspectRatio="xMidYMax meet">
-          <path d="M170 60 L250 170 H214 L280 260 H232 L300 340 H40 L108 260 H60 L126 170 H90 Z" fill="rgba(52,211,153,0.06)" stroke="rgba(52,211,153,0.40)" strokeWidth="2" strokeLinejoin="round" />
-          <path d="M163 340 v18 h14 v-18" fill="none" stroke="rgba(160,176,210,0.4)" strokeWidth="2" />
-          {[[150, 120], [196, 132], [128, 205], [176, 214], [224, 198], [100, 292], [146, 300], [196, 296], [246, 288], [120, 250]].map(([x, y], i) => (
-            <circle key={i} className="f-titila" cx={x} cy={y} r="4" fill={pal[(i + 1) % 4]} style={{ animationDelay: `${(-(i * 0.53) % 1.6).toFixed(2)}s` }} />
+        <svg style={{ position: "absolute", right: 360, bottom: 0 }} width={Math.round(h * 0.9)} height={h} viewBox="0 0 340 360" preserveAspectRatio="xMidYMax meet">
+          <path d="M170 60 L250 170 H214 L280 260 H232 L300 340 H40 L108 260 H60 L126 170 H90 Z" fill="rgba(52,211,153,0.07)" stroke="rgba(52,211,153,0.45)" strokeWidth="3" strokeLinejoin="round" />
+          {[[150, 120], [196, 132], [128, 205], [176, 214], [224, 198], [100, 292], [146, 300], [196, 296], [246, 288]].map(([x, y], i) => (
+            <circle key={i} className="f-titila" cx={x} cy={y} r="7" fill={pal[(i + 1) % 4]} style={{ animationDelay: `${(-(i * 0.53) % 1.6).toFixed(2)}s` }} />
           ))}
           <path className="f-brilla" d="M170 22 l9 20 21 2 -16 14 5 21 -19 -11 -19 11 5 -21 -16 -14 21 -2 z" fill="rgba(238,241,246,0.85)" />
         </svg>
       </>}
-      {tipo === "anio" && [[0.30, 250, 0], [0.74, 190, 0.8], [0.34, 700, 1.6], [0.74, 650, 2.4]].map(([fx, fy, del], i) => {
-        const tam = 170 - i * 12, x = Math.round(fx * w), color = pal[i % pal.length];
+      {tipo === "anio" && [[0.42, 0.45, 0], [0.58, 0.35, 0.8], [0.70, 0.55, 1.6], [0.50, 0.6, 2.4]].map(([fx, fy, del], i) => {
+        const tam = Math.round(h * 0.75), x = Math.round(fx * w), y = Math.round(fy * h), color = pal[i % pal.length];
         return (
-          <div key={i}>
-            <div className="f-sube" style={{ position: "absolute", left: x, top: fy, width: 2, height: 34, marginLeft: -1, borderRadius: 2, background: `linear-gradient(180deg, ${color}, transparent)`, animationDelay: `${-del}s` }} />
-            <svg className="f-estalla" viewBox="-100 -100 200 200" width={tam} height={tam} style={{ position: "absolute", left: Math.round(x - tam / 2), top: Math.round(fy - tam / 2), animationDelay: `${-del}s` }}>
-              {Array.from({ length: 14 }, (_, r) => (
-                <g key={r} transform={`rotate(${Math.round(r * 360 / 14)})`}>
-                  <line x1="0" y1="-22" x2="0" y2="-88" stroke={color} strokeWidth="4" strokeLinecap="round" />
-                  <circle cx="0" cy="-96" r="4" fill={color} />
-                </g>
-              ))}
-            </svg>
-          </div>
+          <svg key={i} className="f-estalla" viewBox="-100 -100 200 200" width={tam} height={tam} style={{ position: "absolute", left: x - tam / 2, top: y - tam / 2, animationDelay: `${-del}s` }}>
+            {Array.from({ length: 14 }, (_, r) => (
+              <g key={r} transform={`rotate(${Math.round(r * 360 / 14)})`}>
+                <line x1="0" y1="-22" x2="0" y2="-88" stroke={color} strokeWidth="4" strokeLinecap="round" />
+                <circle cx="0" cy="-96" r="5" fill={color} />
+              </g>
+            ))}
+          </svg>
         );
       })}
       {tipo === "patria" && <>
-        <div style={{ position: "absolute", left: 34, top: 150, width: 4, height: 240, borderRadius: 2, background: "rgba(192,198,208,0.45)" }} />
-        <div style={{ position: "absolute", left: 38, top: 158, display: "flex", opacity: 0.8 }}>
-          {Array.from({ length: 16 }, (_, i) => (
-            <div key={i} className="f-onda" style={{ width: 17, display: "flex", flexDirection: "column", animationDelay: `${(-i * 0.13).toFixed(2)}s` }}>
-              <div style={{ height: 54, background: "#75aadb" }} />
-              <div style={{ height: 54, background: "#eef1f6" }} />
-              <div style={{ height: 54, background: "#75aadb" }} />
+        <div style={{ position: "absolute", right: 380, top: Math.round(h / 2 - 66), display: "flex", opacity: 0.75 }}>
+          {Array.from({ length: 14 }, (_, i) => (
+            <div key={i} className="f-onda" style={{ width: 14, display: "flex", flexDirection: "column", animationDelay: `${(-i * 0.13).toFixed(2)}s` }}>
+              <div style={{ height: 40, background: "#75aadb" }} />
+              <div style={{ height: 40, background: "#eef1f6" }} />
+              <div style={{ height: 40, background: "#75aadb" }} />
             </div>
           ))}
         </div>
-        <Papelitos colores={["#75aadb", "#eef1f6"]} azar={azar} />
+        <Papelitos colores={["#75aadb", "#eef1f6"]} azar={azar} cantidad={20} />
       </>}
-      {tipo === "carnaval" && <Papelitos colores={pal} azar={azar} cantidad={22} />}
-      {tipo !== "patria" && tipo !== "carnaval" && <Chispas pal={pal} azar={azar} cantidad={tipo === "otro" ? 14 : 10} />}
+      {tipo === "carnaval" && <Papelitos colores={pal} azar={azar} cantidad={30} />}
+      {tipo !== "patria" && tipo !== "carnaval" && <Chispas pal={pal} azar={azar} cantidad={16} />}
     </div>
   );
 }

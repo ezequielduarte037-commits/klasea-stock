@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "@/supabaseClient";
 import { cargarFeriadosAnio } from "@/features/rrhh/feriados";
-import { avisoDelDia, diasDeLaSemana, iso, leerMovimiento, pleamarDelDia, rangoTexto, tipoClima, turnos } from "./logicaTv";
+import { avisoCorto, avisoDelDia, diasDeLaSemana, iso, leerMovimiento, pleamarDelDia, rangoTexto, tipoClima, turnos } from "./logicaTv";
 import { PlacaDia, PlacaRio, PlacaSemana } from "./PlacasTv";
 import "./tv.css";
 
@@ -112,7 +112,8 @@ export default function PantallaTvScreen() {
       const movs = movsPorDia[d.fecha] || [];
       const c = clima[d.fecha] || null;
       const plea = pleamarDelDia(datos?.rio, d.fecha);
-      return { ...d, movs, clima: c, plea, aviso: d.feriado && !movs.length ? "" : avisoDelDia({ movs, clima: c, plea }) };
+      const sinAviso = d.feriado && !movs.length;
+      return { ...d, movs, clima: c, plea, aviso: sinAviso ? "" : avisoDelDia({ movs, clima: c, plea }), avisoCorto: sinAviso ? "" : avisoCorto({ movs, clima: c, plea }) };
     });
     return { dias, movsPorDia, vuelta: turnos({ dias, movsPorDia, rio: datos?.rio }) };
   }, [datos, clima, feriados, hoy]);

@@ -70,3 +70,11 @@ test("avisa grúa con tormenta, lluvia fuerte o viento", async () => {
   assert.equal(avisoDelDia({ movs, clima: { tipo: "sol", lluvia: 0, viento: 40 } }), "Viento de 40 km/h con un trabajo de grúa.");
   assert.equal(avisoDelDia({ movs: [], clima: { tipo: "tormenta", lluvia: 90, viento: 50 } }), "");
 });
+
+test("el aviso corto de la fila dice lo justo", async () => {
+  const { avisoCorto } = await import("./logicaTv.js");
+  const movs = [{ conGrua: true, realizado: false }];
+  assert.equal(avisoCorto({ movs, clima: { tipo: "tormenta", lluvia: 40, viento: 10 } }), "Grúa con tormenta");
+  assert.equal(avisoCorto({ movs: [], clima: { tipo: "tormenta", lluvia: 90, viento: 50 } }), "");
+  assert.equal(avisoCorto({ movs: [], clima: null, plea: { altura: 1.7, hora: "21:00" } }), "Pleamar alta");
+});

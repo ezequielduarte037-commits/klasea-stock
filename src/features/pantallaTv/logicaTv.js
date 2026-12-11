@@ -159,6 +159,17 @@ export function avisoDelDia({ movs, clima, plea }) {
   return "";
 }
 
+// Lo mismo en pocas palabras, para la fila de la semana (se lee de lejos).
+export function avisoCorto({ movs, clima, plea }) {
+  if (plea && plea.altura >= PLEAMAR_ALTA) return "Pleamar alta";
+  const grua = movs.some((m) => m.conGrua && !m.realizado);
+  if (!grua || !clima) return "";
+  if (clima.tipo === "tormenta") return "Grúa con tormenta";
+  if (clima.lluvia >= 60) return "Grúa con lluvia";
+  if (clima.viento >= 35) return "Grúa con viento";
+  return "";
+}
+
 export function rioAlto(rio, dias) {
   if (!rio) return false;
   if ((rio.avisos || []).length) return true;

@@ -56,7 +56,7 @@
 @keyframes tvkCLluvia{from{transform:translate3d(0,-120px,0) rotate(12deg)}to{transform:translate3d(-200px,940px,0) rotate(12deg)}}
 @keyframes tvkCLluviaC{from{transform:translate3d(0,-100px,0) rotate(12deg)}to{transform:translate3d(-70px,240px,0) rotate(12deg)}}
 @keyframes tvkCFlash{0%,84%,100%{opacity:0}85%{opacity:1}86.5%{opacity:.15}88%{opacity:.85}91%{opacity:0}}
-@keyframes tvkCNube{from{transform:translateX(-340px)}to{transform:translateX(560px)}}
+@keyframes tvkCNube{from{transform:translateX(-340px)}to{transform:translateX(var(--nube-hasta,560px))}}
 @keyframes tvkCGiro{to{transform:rotate(360deg)}}
 @keyframes tvkCLatido{0%,100%{opacity:.65;transform:scale(1)}50%{opacity:1;transform:scale(1.07)}}
 .tvk .c-lluvia{animation:tvkCLluvia 1s linear infinite}
