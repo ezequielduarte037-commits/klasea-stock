@@ -156,7 +156,8 @@ export function FondoFeriadoFila({ tipo = "otro", w = 1800, h = 200 }) {
 // La fila del día es una franja de cielo según el pronóstico: celeste con sol amarillo,
 // gris con nubes, lluvia o tormenta con rayo. El amarillo va sólo en el sol (Ezequiel
 // no quiere amarillo en la interfaz, pero el sol lo pidió así).
-const CIELO_PINTADO = { sol: ["#2f8fdb", "#9ad4f6"], nublado: ["#7f95aa", "#c7d3de"], lluvia: ["#56636f", "#909ca8"], tormenta: ["#1f2630", "#465160"] };
+// La fila entera es el cielo (sin velo oscuro, 11/12): claros con letra oscura y grises con letra blanca.
+const CIELO_PINTADO = { sol: ["#4ea3e4", "#b3def7"], nublado: ["#a3b3c2", "#d6dee6"], lluvia: ["#46525e", "#6a7783"], tormenta: ["#1f2630", "#3d4653"] };
 const SIN_CIELO = ["#1b222c", "#2c3541"];
 const AMARILLO_SOL = "#ffcf33";
 const NUBE_CIELO = { nublado: "#f4f7fa", lluvia: "#c3ccd5", tormenta: "#5c6776" };
@@ -175,7 +176,7 @@ function SolPintado({ tam, x, y, apagado }) {
   );
 }
 
-export function CieloPintado({ tipo, intensidad = 50, semilla = 1, solX = "79.5%" }) {
+export function CieloPintado({ tipo, intensidad = 50, semilla = 1, solX = "79.5%", tamSol = 64 }) {
   const azar = azarCon(semilla);
   const [a, b] = CIELO_PINTADO[tipo] || SIN_CIELO;
   const llueve = tipo === "lluvia" || tipo === "tormenta";
@@ -184,24 +185,24 @@ export function CieloPintado({ tipo, intensidad = 50, semilla = 1, solX = "79.5%
   const colorNube = NUBE_CIELO[tipo];
   return (
     <div style={{ position: "absolute", inset: 0, overflow: "hidden", background: `linear-gradient(180deg, ${a}, ${b})`, pointerEvents: "none" }} aria-hidden="true">
-      {tipo === "sol" && <SolPintado tam={64} x={solX} y="46%" />}
-      {tipo === "nublado" && <SolPintado tam={50} x={`calc(${solX} + 34px)`} y="36%" apagado />}
+      {tipo === "sol" && <SolPintado tam={tamSol} x={solX} y="46%" />}
+      {tipo === "nublado" && <SolPintado tam={Math.round(tamSol * 0.78)} x={`calc(${solX} + 30px)`} y="34%" apagado />}
       {/* Nubes que van y vienen sólo en el cielo abierto (a la derecha): cruzando toda la
           fila, por debajo del velo, Chrome dejaba rayitas blancas sueltas. */}
-      {colorNube && [[0.64, 0.1, 110], [0.7, 0.56, 95]].map(([x, y, nw], i) => (
+      {colorNube && [[0.46, 0.06, 110], [0.6, 0.6, 95]].map(([x, y, nw], i) => (
         <svg key={`n${i}`} className="c-vaiven" viewBox="0 0 200 90" style={{ position: "absolute", left: `${x * 100}%`, top: `${y * 100}%`, width: nw, height: Math.round(nw * 0.45), animationDuration: `${Math.round(9 + azar(i, 7) * 6)}s`, animationDelay: `${-Math.round(azar(i, 9) * 10)}s`, opacity: 0.6 }}>
           <path d={NUBE} fill={colorNube} />
         </svg>
       ))}
       {/* La nube fija al lado de la temperatura: el «ícono» del día, grande. */}
       {colorNube && (
-        <svg viewBox="0 0 200 90" style={{ position: "absolute", left: `calc(${solX} - 92px)`, top: tipo === "nublado" ? "40%" : "18%", width: 150, height: 68 }}>
+        <svg viewBox="0 0 200 90" style={{ position: "absolute", left: `calc(${solX} - 80px)`, top: tipo === "nublado" ? "38%" : "16%", width: 130, height: 59 }}>
           <path d={NUBE} fill={colorNube} opacity={tipo === "tormenta" ? 1 : 0.95} />
         </svg>
       )}
       {Array.from({ length: gotas }, (_, i) => {
         const dur = (tipo === "tormenta" ? 0.55 : 0.75) + azar(i, 2) * 0.45;
-        return <div key={`g${i}`} className="c-lluvia-corta" style={{ position: "absolute", top: 0, left: `${Math.round(azar(i, 1) * 1100) / 10}%`, width: 2, height: Math.round(22 + azar(i, 3) * 26), borderRadius: 2, background: "linear-gradient(180deg, rgba(219,231,245,0), rgba(219,231,245,0.75))", opacity: 0.4 + azar(i, 5) * 0.45, animationDuration: `${dur.toFixed(2)}s`, animationDelay: `${(-azar(i, 4) * dur * 3).toFixed(2)}s` }} />;
+        return <div key={`g${i}`} className="c-lluvia-corta" style={{ position: "absolute", top: 0, left: `${Math.round(azar(i, 1) * 1100) / 10}%`, width: 2, height: Math.round(22 + azar(i, 3) * 26), borderRadius: 2, background: "linear-gradient(180deg, rgba(219,231,245,0), rgba(219,231,245,0.75))", opacity: 0.25 + azar(i, 5) * 0.3, animationDuration: `${dur.toFixed(2)}s`, animationDelay: `${(-azar(i, 4) * dur * 3).toFixed(2)}s` }} />;
       })}
       {tipo === "tormenta" && <>
         <div className="c-flash" style={{ position: "absolute", inset: 0, background: "radial-gradient(60% 120% at 80% 0%, rgba(226,232,255,0.45), rgba(167,139,250,0.12) 55%, transparent 80%)", animationDelay: `${(-azar(0, 11) * 7).toFixed(2)}s` }} />
