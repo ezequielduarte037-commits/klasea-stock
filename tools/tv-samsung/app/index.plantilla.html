@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Logística Klase A</title>
+<style>
+  html,body{margin:0;height:100%;background:#08090d;overflow:hidden;font-family:sans-serif;color:#eef1f6}
+  iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#08090d}
+  #msj{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;gap:14px;text-align:center}
+  #msj b{font-weight:300;font-size:34px}
+  #msj span{font-size:18px;letter-spacing:.3em;color:#969eac}
+</style>
+</head>
+<body>
+<iframe id="tv" allow="autoplay"></iframe>
+<div id="msj"><span>KLASE A · OFICINA TÉCNICA</span><b>Sin conexión. Reintentando…</b></div>
+<script>
+// La app sólo abre la pantalla de Logística del sistema y la mantiene viva.
+var URL_TV = "__URL_TV__";
+var marco = document.getElementById("tv");
+var msj = document.getElementById("msj");
+
+function cargar() {
+  marco.src = URL_TV + (URL_TV.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now();
+}
+
+// Que la tele no se apague ni ponga el protector de pantalla.
+try { tizen.power.request("SCREEN", "SCREEN_NORMAL"); } catch (e) {}
+try { webapis.appcommon.setScreenSaver(webapis.appcommon.AppCommonScreenSaverState.SCREEN_SAVER_OFF); } catch (e) {}
+
+// Sin internet: muestra el aviso y reintenta; al volver, recarga.
+function sinRed() { msj.style.display = "flex"; }
+function conRed() { msj.style.display = "none"; cargar(); }
+window.addEventListener("offline", sinRed);
+window.addEventListener("online", conRed);
+try {
+  webapis.network.addNetworkStateChangeListener(function (v) {
+    if (v === webapis.network.NetworkState.GATEWAY_DISCONNECTED) sinRed();
+    else if (v === webapis.network.NetworkState.GATEWAY_CONNECTED) conRed();
+  });
+} catch (e) {}
+
+// Recarga completa cada 6 horas, por las dudas.
+setInterval(cargar, 6 * 60 * 60 * 1000);
+
+// El control: Atrás no cierra la app; Enter recarga.
+document.addEventListener("keydown", function (e) {
+  if (e.keyCode === 10009) { e.preventDefault(); return; }
+  if (e.keyCode === 13) cargar();
+});
+document.addEventListener("visibilitychange", function () {
+  if (!document.hidden) {
+    try { tizen.power.request("SCREEN", "SCREEN_NORMAL"); } catch (e) {}
+  }
+});
+
+cargar();
+</script>
+</body>
+</html>

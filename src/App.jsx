@@ -203,6 +203,7 @@ const ConsumiblesScreen = pantalla(() => import("@/features/consumibles/Consumib
 const ListaManianaScreen = pantalla(() => import("@/features/consumibles/lista/ListaManianaScreen"));
 const PortalProveedorScreen = pantalla(() => import("@/features/proveedores/PortalProveedorScreen"));
 const PiezaScreen = pantalla(() => import("@/features/piezas/PiezaScreen"));
+const PantallaTvScreen = pantalla(() => import("@/features/pantallaTv/PantallaTvScreen"));
 const MaterialesScreen = pantalla(() => import("@/features/materiales/MaterialesScreen"));
 const MemoriasScreen = pantalla(() => import("@/features/memorias/MemoriasScreen"));
 const MemoriaVivaScreen = pantalla(() => import("@/features/memorias/MemoriaVivaScreen"));
@@ -639,6 +640,8 @@ export default function App() {
         <Route path="/proveedor/:token" element={<PortalProveedorScreen />} />
         {/* Pieza en 3D por link (un techo para el laminador): sin cuenta, directo a la pieza. */}
         <Route path="/pieza/:token" element={<PiezaScreen />} />
+        {/* TV de Oficina Técnica: entra con un token fijo, sin cuenta (ver pantalla-tv). */}
+        <Route path="/tv/:token" element={<PantallaTvScreen />} />
         {/* Panel de cliente */}
         <Route path="/mi-panel" element={
           <RequireAuth session={session}>

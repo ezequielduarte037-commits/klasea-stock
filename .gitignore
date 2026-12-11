@@ -57,3 +57,7 @@ outputs/
 # Se regeneran con tools/scanner-bridge/crear-paquete-panol.ps1.
 entregables/instalador-panol/
 tmp/
+
+# App de la TV de Oficina Técnica: lo armado lleva el token, no va al repo.
+tools/tv-samsung/build/
+tools/tv-samsung/*.wgt

@@ -32,3 +32,10 @@ enabled = true
 verify_jwt = false
 import_map = "./functions/notificaciones-push/deno.json"
 entrypoint = "./functions/notificaciones-push/index.ts"
+
+# TV de Oficina Técnica (/tv/:token): la tele no inicia sesión. La función
+# valida adentro el token fijo (secreto PANTALLA_TV_TOKEN) y sólo devuelve
+# movimientos de Logística (sin direcciones ni teléfonos) y datos del SHN.
+[functions.pantalla-tv]
+enabled = true
+verify_jwt = false
