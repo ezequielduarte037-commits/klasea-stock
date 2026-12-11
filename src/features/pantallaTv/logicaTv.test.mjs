@@ -78,3 +78,22 @@ test("el aviso corto de la fila dice lo justo", async () => {
   assert.equal(avisoCorto({ movs: [], clima: { tipo: "tormenta", lluvia: 90, viento: 50 } }), "");
   assert.equal(avisoCorto({ movs: [], clima: null, plea: { altura: 1.7, hora: "21:00" } }), "Pleamar alta");
 });
+
+test("la corrección del SHN dicha en palabras", async () => {
+  const { correccionEnPalabras } = await import("./logicaTv.js");
+  assert.equal(correccionEnPalabras("UN METRO SOBRE LOS VALORES INDICADOS EN LAS TABLAS DE MAREA, LUEGO  DISMINUYENDO HASTA COINCIDIR CON ESTOS.-"), "El SHN anuncia el río hasta 1 m más alto que la tabla de mareas y después vuelve a lo normal.");
+  assert.equal(correccionEnPalabras("CINCUENTA CENTÍMETROS BAJO LOS VALORES INDICADOS"), "El SHN anuncia el río hasta 50 cm más bajo que la tabla de mareas.");
+  assert.equal(correccionEnPalabras("SIN CORRECCIÓN"), "");
+});
+
+test("lo que viene: pronóstico primero, la tabla de la misma marea no se repite", async () => {
+  const { proximosExtremos, faltaTexto } = await import("./logicaTv.js");
+  const rio = {
+    pronostico: { extremos: [{ tipo: "BAJAMAR", fecha: "11/12/2026", hora: "17:00", altura: 0.75 }, { tipo: "PLEAMAR", fecha: "11/12/2026", hora: "23:00", altura: 1.5 }] },
+    pleamares: { "2026-12-11": [{ hora: "09:09", altura: 1.09 }, { hora: "22:21", altura: 1.45 }], "2026-12-12": [{ hora: "09:14", altura: 1.02 }] },
+  };
+  const p = proximosExtremos(rio, new Date("2026-12-11T14:33:00"), 3);
+  assert.deepEqual(p.map((e) => [e.tipo, e.hora, e.altura]), [["bajamar", "17:00", 0.75], ["pleamar", "23:00", 1.5], ["pleamar", "09:14", 1.02]]);
+  assert.equal(faltaTexto(p[0].faltan), "en 2 h 27 min");
+  assert.equal(faltaTexto(45), "en 45 min");
+});

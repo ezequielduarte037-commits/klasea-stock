@@ -2,7 +2,7 @@
 // La tele es de 32" y se mira desde lejos: nada importante va por debajo de ~40 px
 // y lo chico (proveedor, fuentes) no baja de 22 px. En la tele todo sale al 71 %.
 import { Cielo, CieloPintado, Dibujo, FondoFeriadoFila, IconoClima } from "./FondosTv";
-import { COLOR_FERIADO, fechaCorta, metros, PLEAMAR_ALTA, rangoCorto, tintaCielo } from "./logicaTv";
+import { COLOR_FERIADO, correccionEnPalabras, faltaTexto, fechaCorta, metros, PLEAMAR_ALTA, proximosExtremos, rangoCorto, tintaCielo } from "./logicaTv";
 
 const GRIS = "#a3aab7", GRIS2 = "#7d8594", CLARO = "#c9ced8";
 // Lo que se carga (el título del movimiento) va del mismo tamaño que la obra y casi blanco:
@@ -145,7 +145,7 @@ function FilaDia({ d, i }) {
 
 function MovimientoFila({ m, solo, ultimo, delay }) {
   return (
-    <div className="tv-up" style={{ flex: "1 1 0", minWidth: 0, maxWidth: solo ? 1100 : 620, display: "flex", flexDirection: "column", justifyContent: "center", gap: 4, padding: "0 30px", borderRight: ultimo ? "none" : `1px solid ${LINEA}`, animationDelay: `${delay}s`, opacity: m.realizado ? 0.5 : 1 }}>
+    <div className="tv-up" style={{ flex: "1 1 0", minWidth: 0, maxWidth: solo ? 1100 : 620, display: "flex", flexDirection: "column", justifyContent: "center", gap: 4, padding: "0 30px", borderRight: ultimo ? "none" : `1px solid ${LINEA}`, animationDelay: `${delay}s`, filter: m.realizado ? "opacity(0.5)" : "none" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
         <span className="tvk-num" style={{ fontSize: 50, lineHeight: 1, fontWeight: 300 }}>{m.hora}</span>
         <Dibujo tipo={m.dibujo} ancho={84} />
@@ -210,7 +210,7 @@ export function PlacaDia({ d, reloj, ahoraMin, sigue, barra, rio }) {
             const resaltar = enCurso || esProx;
             const pasado = (d2 != null && d2 <= -180) || m.realizado;
             return (
-              <article key={m.id || i} className="tv-up" style={{ flex: compacto ? "1 1 0" : "none", minHeight: 0, display: "grid", gridTemplateColumns: compacto ? "150px 100px minmax(0, 1fr) auto" : "190px 140px minmax(0, 1fr) auto", gap: 22, alignItems: "center", padding: compacto ? "6px 24px 6px 20px" : "20px 28px 20px 24px", borderRadius: 3, background: resaltar ? "rgba(255,255,255,0.07)" : "transparent", borderBottom: `1px solid ${LINEA}`, animationDelay: `${0.45 + i * 0.1}s`, opacity: pasado ? 0.45 : 1, overflow: "hidden" }}>
+              <article key={m.id || i} className="tv-up" style={{ flex: compacto ? "1 1 0" : "none", minHeight: 0, display: "grid", gridTemplateColumns: compacto ? "150px 100px minmax(0, 1fr) auto" : "190px 140px minmax(0, 1fr) auto", gap: 22, alignItems: "center", padding: compacto ? "6px 24px 6px 20px" : "20px 28px 20px 24px", borderRadius: 3, background: resaltar ? "rgba(255,255,255,0.07)" : "transparent", borderBottom: `1px solid ${LINEA}`, animationDelay: `${0.45 + i * 0.1}s`, filter: pasado ? "opacity(0.45)" : "none", overflow: "hidden" }}>
                 <div className="tvk-num" style={{ fontSize: compacto ? 56 : 72, lineHeight: 1, fontWeight: 300 }}>{m.hora}</div>
                 <Dibujo tipo={m.dibujo} ancho={compacto ? 100 : 140} />
                 <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
@@ -276,85 +276,178 @@ function TarjetaRio({ d, rio }) {
 }
 
 // ─────────────────────────── El río ───────────────────────────
-export function PlacaRio({ rio, dias, reloj, hoy, sigue, barra }) {
-  const serie = (rio?.serie || []).map((p) => ({ ...p, ts: new Date(p.t).getTime() })).filter((p) => !Number.isNaN(p.ts));
-  const W = 1100, H = 640, PADL = 96, PADB = 54, PADT = 50;
-  const t0 = serie[0]?.ts ?? 0, t1 = serie[serie.length - 1]?.ts ?? 1;
-  const vmax = Math.max(2, ...serie.flatMap((p) => [p.medida ?? 0, p.tabla ?? 0])) + 0.2;
-  const x = (ts) => PADL + (ts - t0) / Math.max(1, t1 - t0) * (W - PADL - 12);
-  const y = (v) => PADT + (1 - v / vmax) * (H - PADT - PADB);
-  const linea = (k) => serie.filter((p) => p[k] != null).map((p, i) => `${i ? "L" : "M"}${x(p.ts).toFixed(1)} ${y(p[k]).toFixed(1)}`).join(" ");
+// Rehecha el 11/12 porque «no se entendía»: una regla con el agua a la altura de ahora,
+// lo que viene (bajamar/pleamar y cuánto falta), el día en un gráfico con palabras
+// simples («lo que midió», «lo que se espera») y las pleamares de la semana en barras.
+const REGLA_TOPE = 3.4; // m: un poco arriba del alerta de Prefectura (3,00 m)
+const AGUA = "linear-gradient(180deg, #38bdf8 0%, #2563eb 45%, #1e3a8a 100%)";
+
+function Regla({ altura }) {
+  const pct = (v) => `${Math.max(0, Math.min(1, v / REGLA_TOPE)) * 100}%`;
+  const marcas = [0.5, 1, 1.5, 2, 2.5, 3];
+  return (
+    <div className="tv-up" style={{ position: "relative", height: "100%", borderRadius: 3, overflow: "hidden", background: "rgba(255,255,255,0.03)", border: `1px solid ${LINEA}`, animationDelay: ".2s" }}>
+      {altura != null && (
+        <div className="tv-sube" style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: pct(altura), background: AGUA }}>
+          <svg className="c-ola" viewBox="0 0 600 30" preserveAspectRatio="none" style={{ position: "absolute", left: 0, top: -18, width: "200%", height: 30 }}>
+            <path d="M0 15 Q75 0 150 15 T300 15 T450 15 T600 15 V30 H0 Z" fill="#38bdf8" />
+          </svg>
+        </div>
+      )}
+      {marcas.map((v) => (
+        <div key={v} style={{ position: "absolute", left: 0, right: 0, bottom: pct(v), height: 0 }}>
+          <div style={{ position: "absolute", left: 0, width: Number.isInteger(v) ? 46 : 26, borderTop: `2px solid ${v <= (altura ?? 0) ? "rgba(255,255,255,0.55)" : "rgba(255,255,255,0.3)"}` }} />
+          {Number.isInteger(v) && v < 3 && <span className="tvk-num" style={{ position: "absolute", left: 56, top: -16, fontSize: 26, color: T2 }}>{v} m</span>}
+        </div>
+      ))}
+      <div style={{ position: "absolute", left: 0, right: 0, bottom: pct(3), borderTop: "3px dashed #f87171" }}>
+        <span style={{ position: "absolute", right: 14, top: -34, fontSize: 20, letterSpacing: ".16em", fontWeight: 600, color: "#fca5a5" }}>ALERTA 3,00 m</span>
+      </div>
+      <div style={{ position: "absolute", left: 0, right: 0, bottom: pct(PLEAMAR_ALTA), borderTop: "2px dashed rgba(103,232,249,0.7)" }}>
+        <span style={{ position: "absolute", right: 14, top: -32, fontSize: 20, letterSpacing: ".16em", fontWeight: 600, color: "#a5f3fc" }}>ALTA 1,60 m</span>
+      </div>
+      {altura != null && (
+        <div className="tvk-num" style={{ position: "absolute", right: 14, bottom: `calc(${pct(altura)} - 26px)`, padding: "6px 14px", borderRadius: 3, background: BLANCO, color: "#0b0e14", fontSize: 30, fontWeight: 600 }}>{metros(altura)} m</div>
+      )}
+    </div>
+  );
+}
+
+const Flechita = ({ baja, tam = 54, color }) => (
+  <svg width={tam} height={tam} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none", transform: baja ? "none" : "rotate(180deg)" }}><path d="M12 4v16" /><path d="m18 14-6 6-6-6" /></svg>
+);
+
+// Curva de -12 h a +12 h: lo medido (agua) y lo que se espera (pronóstico del SHN, o la tabla).
+function CurvaDelDia({ rio, proximos, ahora }) {
+  const W = 1000, H = 400, PADL = 70, PADR = 20, PADT = 50, PADB = 46;
+  const t0 = ahora.getTime() - 12 * 3600_000, t1 = ahora.getTime() + 12 * 3600_000;
+  const serie = (rio?.serie || []).map((p) => ({ ...p, ts: new Date(p.t).getTime() })).filter((p) => p.ts >= t0 && p.ts <= t1);
   const medidos = serie.filter((p) => p.medida != null);
   const ultimo = medidos[medidos.length - 1];
-  const marcas = [];
-  for (let v = 0; v <= vmax; v += 1) marcas.push(v);
-  const horas = serie.filter((p) => new Date(p.ts).getMinutes() === 0 && new Date(p.ts).getHours() % 6 === 0);
+  // Lo que se espera: desde el último dato medido, pasando por las mareas del pronóstico.
+  let espera = [];
+  if (ultimo && proximos.length) {
+    const pts = [{ ts: ultimo.ts, v: ultimo.medida }, ...proximos.filter((e) => e.cuando.getTime() <= t1).map((e) => ({ ts: e.cuando.getTime(), v: e.altura }))];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      for (let k = 0; k <= 20; k++) { const f = k / 20; espera.push({ ts: a.ts + (b.ts - a.ts) * f, v: a.v + (b.v - a.v) * (1 - Math.cos(Math.PI * f)) / 2 }); }
+    }
+  } else {
+    espera = serie.filter((p) => !ultimo || p.ts >= ultimo.ts).map((p) => ({ ts: p.ts, v: p.tabla }));
+  }
+  const vmax = Math.max(2, ...medidos.map((p) => p.medida), ...espera.map((p) => p.v)) + 0.3;
+  const x = (ts) => PADL + (ts - t0) / (t1 - t0) * (W - PADL - PADR);
+  const y = (v) => PADT + (1 - v / vmax) * (H - PADT - PADB);
+  const camino = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.ts).toFixed(1)} ${y(p.v).toFixed(1)}`).join(" ");
+  const ptsMedidos = medidos.map((p) => ({ ts: p.ts, v: p.medida }));
+  const area = ptsMedidos.length > 1 ? `${camino(ptsMedidos)} L${x(ultimo.ts).toFixed(1)} ${y(0)} L${x(ptsMedidos[0].ts).toFixed(1)} ${y(0)} Z` : "";
+  const horas = [];
+  for (let h = Math.ceil(t0 / 10_800_000) * 10_800_000; h <= t1; h += 10_800_000) horas.push(h);
+  const metrosEje = [];
+  for (let v = 0; v <= vmax; v += 1) metrosEje.push(v);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", flex: 1, minHeight: 0 }} preserveAspectRatio="xMidYMid meet">
+      <defs><linearGradient id="tv-agua" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#38bdf8" stopOpacity=".55" /><stop offset="1" stopColor="#1d4ed8" stopOpacity=".08" /></linearGradient></defs>
+      {metrosEje.map((v) => <g key={v}><line x1={PADL} x2={W - PADR} y1={y(v)} y2={y(v)} stroke={LINEA} /><text x={PADL - 12} y={y(v) + 9} textAnchor="end" fontSize="26" fill={T3} fontFamily="Outfit">{v} m</text></g>)}
+      {horas.map((h) => <text key={h} x={x(h)} y={H - 10} textAnchor="middle" fontSize="24" fill={T3} fontFamily="Outfit">{String(new Date(h).getHours()).padStart(2, "0")} h</text>)}
+      {area && <path d={area} fill="url(#tv-agua)" />}
+      {ptsMedidos.length > 1 && <path className="tv-draw" d={camino(ptsMedidos)} fill="none" stroke="#7eb3ff" strokeWidth="6" strokeLinejoin="round" />}
+      {espera.length > 1 && <path d={camino(espera)} fill="none" stroke={BLANCO} strokeOpacity=".75" strokeWidth="4" strokeDasharray="10 10" />}
+      <line x1={x(ahora.getTime())} x2={x(ahora.getTime())} y1={PADT - 10} y2={H - PADB} stroke={BLANCO} strokeOpacity=".5" strokeWidth="2" />
+      <text x={x(ahora.getTime())} y={PADT - 20} textAnchor="middle" fontSize="22" letterSpacing="4" fill={BLANCO} fontFamily="Outfit">AHORA</text>
+      {ultimo && <circle cx={x(ultimo.ts)} cy={y(ultimo.medida)} r="11" fill={BLANCO} />}
+      {proximos.filter((e) => e.cuando.getTime() <= t1).map((e) => {
+        const cx = x(e.cuando.getTime()), cy = y(e.altura), arriba = e.tipo === "pleamar";
+        return (
+          <g key={e.cuando.getTime()}>
+            <circle cx={cx} cy={cy} r="9" fill={arriba ? "#67e8f9" : "#a78bfa"} />
+            <text x={Math.min(cx, W - PADR - 4)} y={arriba ? cy - 22 : cy + 42} textAnchor={cx > W - 140 ? "end" : "middle"} fontSize="26" fontWeight="600" fill={arriba ? "#a5f3fc" : "#ddd6fe"} fontFamily="Outfit">{e.hora} · {metros(e.altura)} m</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+export function PlacaRio({ rio, dias, reloj, hoy, sigue, barra }) {
+  const ahora = new Date();
+  const actual = rio?.actual;
+  const tend = rio?.tendencia;
+  const baja = tend?.direccion === "baja";
+  const quieto = tend && !/baja|sube/.test(tend.direccion || "");
+  const proximos = proximosExtremos(rio, ahora, 3);
   const pron = rio?.pronostico;
   const avisos = rio?.avisos || [];
-  const actual = rio?.actual;
-  const baja = rio?.tendencia?.direccion === "baja";
-  const pleaPron = (pron?.extremos || []).find((e) => e.tipo === "PLEAMAR");
-  const sobre = /\bMETROS?\b/i.test(pron?.correccion || "") && /SOBRE/i.test(pron?.correccion || "");
-  const aviso = avisos.length ? avisos[0].texto : sobre ? "El SHN anuncia el río por encima de la tabla" : dias.map((d) => d.plea && d.plea.altura >= PLEAMAR_ALTA ? `Pleamar alta ${d.esHoy ? "hoy" : `el ${d.largo.toLowerCase()} ${d.num}`}: ${metros(d.plea.altura)} m` : "").find(Boolean) || "";
+  const diferencia = actual && actual.tabla != null ? Math.round((actual.altura - actual.tabla) * 100) : null;
+  const aviso = avisos.length ? avisos[0].texto
+    : (pron?.fecha === hoy && correccionEnPalabras(pron?.correccion))
+    || dias.map((d) => d.plea && d.plea.altura >= PLEAMAR_ALTA ? `Pleamar alta ${d.esHoy ? "hoy" : `el ${d.largo.toLowerCase()} ${d.num}`}: ${metros(d.plea.altura)} m` : "").find(Boolean) || "";
+  const maxSemana = Math.max(2, ...dias.map((d) => d.plea?.altura || 0));
   return (
-    <div style={{ width: 1920, height: 1080, padding: "44px 60px 30px", display: "flex", flexDirection: "column", gap: 24, background: FONDO, overflow: "hidden" }}>
+    <div style={{ width: 1920, height: 1080, padding: "44px 60px 30px", display: "flex", flexDirection: "column", gap: 18, background: FONDO, overflow: "hidden" }}>
       <Encabezado rotulo="KLASE A · EL RÍO" titulo="SAN FERNANDO" reloj={reloj} ficha={[["FECHA", fechaCorta(hoy)]]} />
-      {aviso && <div className="tv-up" style={{ animationDelay: ".3s" }}><Aviso texto={aviso} tam={34} /></div>}
-      <main style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "minmax(0, 1.75fr) minmax(0, 1fr)", gap: 40 }}>
-        <section className="tv-up" style={{ display: "flex", flexDirection: "column", gap: 10, padding: "20px 24px 12px", borderRadius: 3, background: "rgba(255,255,255,0.03)", border: `1px solid ${LINEA}`, animationDelay: ".2s", minHeight: 0 }}>
-          <div style={{ display: "flex", gap: 34, fontSize: 28, color: CLARO }}>
-            <span><span style={{ display: "inline-block", width: 34, height: 5, background: "#7eb3ff", verticalAlign: "middle", marginRight: 10 }} />Medida</span>
-            <span><span style={{ display: "inline-block", width: 34, borderTop: "3px dashed #c9ced8", verticalAlign: "middle", marginRight: 10 }} />Tabla</span>
-          </div>
-          {serie.length > 1 ? (
-            <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", flex: 1, minHeight: 0 }} preserveAspectRatio="xMidYMid meet">
-              {marcas.map((v) => <g key={v}><line x1={PADL} x2={W - 12} y1={y(v)} y2={y(v)} stroke="rgba(160,176,210,0.14)" /><text x={PADL - 14} y={y(v) + 10} textAnchor="end" fontSize="30" fill={GRIS} fontFamily="Outfit">{v} m</text></g>)}
-              <line x1={PADL} x2={W - 12} y1={y(PLEAMAR_ALTA)} y2={y(PLEAMAR_ALTA)} stroke="rgba(103,232,249,0.4)" strokeWidth="2" strokeDasharray="3 8" />
-              {horas.map((p) => <text key={p.ts} x={x(p.ts)} y={H - 12} textAnchor="middle" fontSize="30" fill={GRIS} fontFamily="Outfit">{String(new Date(p.ts).getHours()).padStart(2, "0")} h</text>)}
-              <path d={linea("tabla")} fill="none" stroke="#c9ced8" strokeWidth="3" strokeDasharray="9 9" opacity=".7" />
-              <path className="tv-draw" d={linea("medida")} fill="none" stroke="#7eb3ff" strokeWidth="6" strokeLinejoin="round" />
-              {ultimo && <>
-                <line x1={x(ultimo.ts)} x2={x(ultimo.ts)} y1={PADT - 8} y2={H - PADB} stroke="#7eb3ff" strokeWidth="2" strokeDasharray="4 6" opacity=".6" />
-                <text x={x(ultimo.ts)} y={PADT - 16} textAnchor="middle" fontSize="26" letterSpacing="3" fill="#7eb3ff" fontFamily="Outfit">AHORA</text>
-                <circle cx={x(ultimo.ts)} cy={y(ultimo.medida)} r="11" fill="#eef1f6" />
-              </>}
-            </svg>
-          ) : <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32, color: GRIS }}>Sin datos del mareógrafo</div>}
-        </section>
+      {aviso && <div className="tv-up" style={{ animationDelay: ".3s" }}><Aviso texto={aviso} tam={32} /></div>}
+      <main style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "300px minmax(0, 1fr)", gap: 36 }}>
+        <Regla altura={actual?.altura ?? null} />
 
-        <aside style={{ display: "flex", flexDirection: "column", gap: 22, minHeight: 0 }}>
-          <div className="tv-up" style={{ display: "flex", flexDirection: "column", gap: 4, animationDelay: ".3s" }}>
-            <div style={{ fontSize: 22, letterSpacing: ".3em", color: T3, fontWeight: 500 }}>AHORA</div>
-            <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
-              <div className="tvk-num" style={{ fontSize: 160, lineHeight: 1, fontWeight: 200 }}>{metros(actual?.altura)}<span style={{ fontSize: 56, color: GRIS }}> m</span></div>
-              {rio?.tendencia && <div style={{ display: "flex", flexDirection: "column", alignItems: "center", color: baja ? "#a78bfa" : "#67e8f9", fontSize: 30, fontWeight: 600 }}>
-                <Flecha baja={baja} tam={56} />
-                {baja ? "BAJA" : "SUBE"}
-              </div>}
-            </div>
-            {actual && <div style={{ fontSize: 30, color: CLARO }}>{Math.abs(Math.round((actual.altura - actual.tabla) * 100))} cm {actual.altura >= actual.tabla ? "sobre" : "bajo"} la tabla</div>}
-          </div>
-          {pleaPron && (
-            <div className="tv-up tvk-num" style={{ display: "flex", alignItems: "center", gap: 16, padding: "18px 22px", borderRadius: 3, background: "rgba(255,255,255,0.04)", border: `1px solid ${LINEA}`, animationDelay: ".45s" }}>
-              <Olas tam={44} />
-              <div>
-                <div style={{ fontSize: 22, color: T3, letterSpacing: ".3em" }}>PRÓXIMA PLEAMAR</div>
-                <div style={{ fontSize: 52, fontWeight: 400 }}>{pleaPron.hora} <span style={{ color: "#67e8f9" }}>{metros(pleaPron.altura)} m</span></div>
+        <div style={{ display: "grid", gridTemplateRows: "auto minmax(0, 1fr)", gap: 24, minHeight: 0 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 30, alignItems: "stretch" }}>
+            <div className="tv-up" style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: 6, animationDelay: ".3s" }}>
+              <div style={{ fontSize: 22, letterSpacing: ".3em", color: T3, fontWeight: 500 }}>EL RÍO AHORA</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 26 }}>
+                <div className="tvk-num" style={{ fontSize: 170, lineHeight: 0.9, fontWeight: 200 }}>{actual ? metros(actual.altura) : "—"}<span style={{ fontSize: 56, color: T3 }}> m</span></div>
+                {tend && !quieto && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 2, color: baja ? "#c4b5fd" : "#67e8f9" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 40, fontWeight: 600, letterSpacing: ".08em" }}><Flechita baja={baja} tam={48} color="currentColor" />{baja ? "BAJANDO" : "SUBIENDO"}</div>
+                    {tend.tasa != null && <div style={{ fontSize: 28, color: T2 }}>{Math.round(Math.abs(tend.tasa) * 100)} cm por hora</div>}
+                  </div>
+                )}
               </div>
+              {diferencia != null && Math.abs(diferencia) >= 5 && (
+                <div style={{ fontSize: 30, color: T2 }}>{Math.abs(diferencia)} cm {diferencia > 0 ? "más alto" : "más bajo"} de lo que marca la tabla de mareas</div>
+              )}
             </div>
-          )}
-          <div className="tv-up" style={{ display: "flex", flexDirection: "column", gap: 6, animationDelay: ".6s" }}>
-            {dias.map((d) => d.plea && (
-              <div key={d.fecha} className="tvk-num" style={{ display: "flex", alignItems: "center", gap: 16, fontSize: 34 }}>
-                <span style={{ width: 130, color: d.esHoy ? "#7eb3ff" : CLARO }}>{d.esHoy ? "Hoy" : `${d.corto} ${d.num}`}</span>
-                <span style={{ color: GRIS }}>{d.plea.hora}</span>
-                <span style={{ marginLeft: "auto", color: d.plea.altura >= PLEAMAR_ALTA ? "#67e8f9" : "#eef1f6", fontWeight: d.plea.altura >= PLEAMAR_ALTA ? 600 : 400 }}>{metros(d.plea.altura)} m</span>
-              </div>
-            ))}
+            <div className="tv-up" style={{ display: "flex", gap: 16, animationDelay: ".45s" }}>
+              {proximos.slice(0, 2).map((e) => (
+                <div key={e.cuando.getTime()} className="tvk-num" style={{ width: 300, display: "flex", flexDirection: "column", justifyContent: "center", gap: 6, padding: "20px 24px", borderRadius: 3, background: "rgba(255,255,255,0.04)", border: `1px solid ${LINEA}`, borderTop: `4px solid ${e.tipo === "pleamar" ? "#67e8f9" : "#a78bfa"}` }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 22, letterSpacing: ".24em", fontWeight: 600, color: e.tipo === "pleamar" ? "#a5f3fc" : "#ddd6fe" }}>
+                    <Flechita baja={e.tipo === "bajamar"} tam={28} color="currentColor" />{e.tipo === "pleamar" ? "PLEAMAR" : "BAJAMAR"}
+                  </div>
+                  <div style={{ fontSize: 64, lineHeight: 1, fontWeight: 300 }}>{e.hora}</div>
+                  <div style={{ fontSize: 34, fontWeight: 500 }}>{metros(e.altura)} m</div>
+                  <div style={{ fontSize: 26, color: T2 }}>{faltaTexto(e.faltan)}</div>
+                </div>
+              ))}
+            </div>
           </div>
-        </aside>
+
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 470px", gap: 30, minHeight: 0 }}>
+            <section className="tv-up" style={{ display: "flex", flexDirection: "column", gap: 8, minHeight: 0, animationDelay: ".55s" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 30, fontSize: 24, color: T2 }}>
+                <span style={{ fontSize: 22, letterSpacing: ".3em", color: T3, fontWeight: 500 }}>HOY</span>
+                <span><span style={{ display: "inline-block", width: 34, height: 6, background: "#7eb3ff", verticalAlign: "middle", marginRight: 10 }} />Lo que midió</span>
+                <span><span style={{ display: "inline-block", width: 34, borderTop: "4px dashed rgba(255,255,255,0.75)", verticalAlign: "middle", marginRight: 10 }} />Lo que se espera</span>
+              </div>
+              {(rio?.serie || []).length > 1 ? <CurvaDelDia rio={rio} proximos={proximos} ahora={ahora} />
+                : <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30, color: T3 }}>Sin datos del mareógrafo</div>}
+            </section>
+            <section className="tv-up" style={{ display: "flex", flexDirection: "column", gap: 10, minHeight: 0, animationDelay: ".65s" }}>
+              <div style={{ fontSize: 22, letterSpacing: ".3em", color: T3, fontWeight: 500 }}>PLEAMARES DE LA SEMANA</div>
+              {dias.map((d) => d.plea && (
+                <div key={d.fecha} className="tvk-num" style={{ display: "grid", gridTemplateColumns: "120px 90px minmax(0, 1fr) 100px", alignItems: "center", gap: 12, fontSize: 30, paddingBottom: 10, borderBottom: `1px solid ${LINEA}` }}>
+                  <span style={{ fontWeight: d.esHoy ? 600 : 400 }}>{d.esHoy ? "Hoy" : `${d.corto} ${d.num}`}</span>
+                  <span style={{ color: T2 }}>{d.plea.hora}</span>
+                  <div style={{ height: 12, borderRadius: 2, background: "rgba(255,255,255,0.08)", overflow: "hidden" }}>
+                    <div className="tv-fill" style={{ height: "100%", width: `${Math.min(100, d.plea.altura / maxSemana * 100)}%`, background: d.plea.altura >= PLEAMAR_ALTA ? "#67e8f9" : "#3b82f6" }} />
+                  </div>
+                  <span style={{ textAlign: "right", fontWeight: d.plea.altura >= PLEAMAR_ALTA ? 600 : 400, color: d.plea.altura >= PLEAMAR_ALTA ? "#a5f3fc" : BLANCO }}>{metros(d.plea.altura)} m</span>
+                </div>
+              ))}
+            </section>
+          </div>
+        </div>
       </main>
-      <Pie sigue={sigue} barra={barra} derecha="Hidrografía Naval · alerta Prefectura 3,00 m" />
+      <Pie sigue={sigue} barra={barra} derecha="Hidrografía Naval · alerta de Prefectura en 3,00 m" />
     </div>
   );
 }

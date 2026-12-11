@@ -208,3 +208,41 @@ export function turnos({ dias, movsPorDia, rio }) {
   if (rioAlto(rio, dias)) t.push({ k: "rio", s: SEGUNDOS.rio, nombre: "EL RÍO" });
   return t;
 }
+
+// ── El río en palabras ─────────────────────────────────────────────────────────
+const NUMEROS = { UN: 1, UNO: 1, DOS: 2, TRES: 3, CUATRO: 4, CINCO: 5, SEIS: 6, SIETE: 7, OCHO: 8, NUEVE: 9, DIEZ: 10, QUINCE: 15, VEINTE: 20, VEINTICINCO: 25, TREINTA: 30, CUARENTA: 40, CINCUENTA: 50, SESENTA: 60, SETENTA: 70, OCHENTA: 80, NOVENTA: 90 };
+const sinTildes = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+
+// La corrección del SHN («UN METRO SOBRE LOS VALORES INDICADOS EN LAS TABLAS DE MAREA,
+// LUEGO DISMINUYENDO…») dicha como la diría alguien de la oficina. "" si no se entiende.
+export function correccionEnPalabras(texto) {
+  const t = sinTildes(texto);
+  const m = t.match(/\b([A-Z]+|\d+(?:[.,]\d+)?)\s+(METROS?|CENTIMETROS?)\s+(SOBRE|BAJO|DEBAJO)\b/);
+  if (!m) return "";
+  const n = NUMEROS[m[1]] ?? Number(m[1].replace(",", "."));
+  if (!n) return "";
+  const cuanto = /^METRO/.test(m[2]) ? `${String(n).replace(".", ",")} m` : `${n} cm`;
+  const sentido = m[3] === "SOBRE" ? "más alto" : "más bajo";
+  const despues = /DISMINUYENDO|DESCENDIENDO|COINCIDIR/.test(t) ? " y después vuelve a lo normal" : "";
+  return `El SHN anuncia el río hasta ${cuanto} ${sentido} que la tabla de mareas${despues}.`;
+}
+
+// Lo que viene: bajamares y pleamares del pronóstico del SHN que todavía no pasaron;
+// si el pronóstico ya no tiene, las pleamares de la tabla. Con minutos que faltan.
+export function proximosExtremos(rio, ahora = new Date(), cantidad = 2) {
+  const desdeDMY = (f, h) => { const [d, m, a] = String(f).split("/"); return new Date(`${a}-${m}-${d}T${h}:00`); };
+  const lista = (rio?.pronostico?.extremos || []).map((e) => ({ tipo: e.tipo === "BAJAMAR" ? "bajamar" : "pleamar", hora: e.hora, altura: e.altura, cuando: desdeDMY(e.fecha, e.hora), fuente: "pronostico" }));
+  for (const [f, ps] of Object.entries(rio?.pleamares || {}).sort(([a], [b]) => a.localeCompare(b))) {
+    for (const p of ps) lista.push({ tipo: "pleamar", hora: p.hora, altura: p.altura, cuando: new Date(`${f}T${p.hora}:00`), fuente: "tabla" });
+  }
+  const futuros = lista.filter((e) => !Number.isNaN(e.cuando.getTime()) && e.cuando > ahora).sort((a, b) => a.cuando - b.cuando);
+  // Si hay pronóstico para un horario, la tabla de esa misma marea (±3 h) sobra.
+  const sinRepetir = futuros.filter((e) => e.fuente === "pronostico" || !futuros.some((o) => o.fuente === "pronostico" && o.tipo === e.tipo && Math.abs(o.cuando - e.cuando) < 3 * 3600_000));
+  return sinRepetir.slice(0, cantidad).map((e) => ({ ...e, faltan: Math.round((e.cuando - ahora) / 60_000) }));
+}
+
+export function faltaTexto(min) {
+  if (min < 60) return `en ${min} min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  return m ? `en ${h} h ${String(m).padStart(2, "0")} min` : `en ${h} h`;
+}
