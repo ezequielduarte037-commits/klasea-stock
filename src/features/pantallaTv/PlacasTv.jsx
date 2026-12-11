@@ -5,6 +5,9 @@ import { Cielo, Dibujo, FondoFeriadoFila, IconoClima } from "./FondosTv";
 import { COLOR_FERIADO, fechaLarga, metros, PLEAMAR_ALTA } from "./logicaTv";
 
 const GRIS = "#a3aab7", GRIS2 = "#7d8594", CLARO = "#c9ced8";
+// Lo que se carga (el título del movimiento) va del mismo tamaño que la obra y casi blanco:
+// en gris y más chico no se leía desde el fondo de la oficina.
+const TITULO = "#dfe3ea";
 const DEGRADE = { background: "linear-gradient(90deg,#7eb3ff,#67e8f9)", WebkitBackgroundClip: "text", backgroundClip: "text", color: "transparent" };
 const CLIMA_NOMBRE = { lluvia: "Lluvia", tormenta: "Tormenta", nublado: "Nublado", sol: "Despejado" };
 
@@ -77,8 +80,9 @@ function FilaDia({ d, i }) {
   const colorFer = fer ? COLOR_FERIADO[fer.animacion] : null;
   const tag = fer ? "FERIADO" : d.esHoy ? "HOY" : d.largo;
   const tagColor = fer ? colorFer : d.esHoy ? "#7eb3ff" : GRIS;
-  const max = 3;
-  const visibles = n > max ? d.movs.slice(0, max - 1) : d.movs;
+  // Dos tarjetas anchas como mucho: con tres no entra ni el estado ni el título.
+  // Si hay más, «+N más» y el día tiene su propia placa (MOVIMIENTOS_DIA_CARGADO).
+  const visibles = n > 2 ? d.movs.slice(0, 2) : d.movs;
   const alta = d.plea && d.plea.altura >= PLEAMAR_ALTA;
   const borde = fer ? `${colorFer}88` : d.avisoCorto ? "rgba(103,232,249,0.45)" : d.esHoy ? "rgba(126,179,255,0.35)" : "rgba(160,176,210,0.14)";
   return (
@@ -100,15 +104,15 @@ function FilaDia({ d, i }) {
           </div>
         )}
         {visibles.map((m, j) => <TarjetaFila key={m.id || j} m={m} solo={n === 1} delay={0.7 + i * 0.08 + j * 0.08} />)}
-        {n > visibles.length && <div style={{ alignSelf: "center", fontSize: 36, color: CLARO, padding: "0 10px", whiteSpace: "nowrap" }}>+{n - visibles.length} más</div>}
+        {n > visibles.length && <div style={{ alignSelf: "center", display: "flex", flexDirection: "column", alignItems: "center", padding: "0 14px", whiteSpace: "nowrap" }}><span style={{ fontSize: 44, fontWeight: 600 }}>+{n - visibles.length}</span><span style={{ fontSize: 24, color: CLARO }}>{n - visibles.length === 1 ? "movimiento más" : "movimientos más"}</span></div>}
         {!n && !fer && <div style={{ alignSelf: "center", paddingLeft: 16, fontSize: 30, letterSpacing: ".12em", color: GRIS2 }}>SIN MOVIMIENTOS</div>}
       </div>
 
-      <div className="tvk-num" style={{ position: "relative", display: "flex", flexDirection: "column", justifyContent: "center", gap: 6, padding: "0 24px", background: "rgba(8,9,13,0.6)", borderLeft: "1px solid rgba(160,176,210,0.12)", whiteSpace: "nowrap" }}>
+      <div className="tvk-num" style={{ position: "relative", display: "flex", flexDirection: "column", justifyContent: "center", gap: 4, padding: "0 24px", background: "rgba(8,9,13,0.6)", borderLeft: "1px solid rgba(160,176,210,0.12)", whiteSpace: "nowrap" }}>
         {d.clima ? (
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-            <IconoClima tipo={d.clima.tipo} tam={48} />
-            <span style={{ fontSize: 46, fontWeight: 400 }}>{d.clima.max}°</span>
+            <IconoClima tipo={d.clima.tipo} tam={44} />
+            <span style={{ fontSize: 44, lineHeight: 1, fontWeight: 400 }}>{d.clima.max}°</span>
             <span style={{ fontSize: 34, color: d.clima.lluvia >= 60 ? "#67e8f9" : CLARO }}>{d.clima.lluvia} %</span>
           </div>
         ) : <div style={{ fontSize: 26, color: GRIS2 }}>Sin pronóstico</div>}
@@ -138,7 +142,7 @@ function TarjetaFila({ m, solo, delay }) {
         <span style={{ marginLeft: "auto", fontSize: 24, fontWeight: 600, color: m.estadoColor, whiteSpace: "nowrap" }}>{m.estado}</span>
       </div>
       <div className="tvk-cortar" style={{ fontSize: 40, lineHeight: 1.1, fontWeight: 600 }}>
-        {m.obra || m.titulo}{m.obra && <span style={{ fontSize: 32, fontWeight: 400, color: CLARO }}> {m.titulo}</span>}
+        {m.obra || m.titulo}{m.obra && <span style={{ fontWeight: 400, color: TITULO }}> {m.titulo}</span>}
       </div>
       <div className="tvk-cortar" style={{ fontSize: 26, color: m.union ? "#a78bfa" : m.color }}>{m.union || m.recursos}{solo && !m.union && m.ruta && <span style={{ color: CLARO }}> · {m.ruta}</span>}</div>
     </div>
@@ -156,7 +160,8 @@ export function PlacaDia({ d, reloj, ahoraMin, sigue, barra, rio }) {
   const proximo = d.esHoy ? movs.find((m) => m.min != null && m.min > ahoraMin) : null;
   const horas = Array.from({ length: 7 }, (_, i) => ({ pct: i / 6 * 100, txt: String(7 + i * 2).padStart(2, "0") }));
   const conHora = movs.filter((m) => m.min != null);
-  const titulo = d.esHoy ? "HOY" : `${d.largo} ${d.num}`;
+  // Corto: «MIÉRCOLES 16» no entra al lado del reloj; la fecha completa va a la derecha.
+  const titulo = d.esHoy ? "HOY" : `${d.corto.toUpperCase()} ${d.num}`;
   const fmtFalta = (x) => (x >= 60 ? `en ${Math.floor(x / 60)} h ${String(x % 60).padStart(2, "0")}` : `en ${x} min`);
   return (
     <div style={{ width: 1920, height: 1080, padding: "38px 56px 28px", display: "flex", flexDirection: "column", gap: 22, background: "radial-gradient(1200px 700px at 0% 0%, rgba(59,100,246,0.10), transparent 60%), #08090d", overflow: "hidden", position: "relative" }}>
@@ -197,7 +202,7 @@ export function PlacaDia({ d, reloj, ahoraMin, sigue, barra, rio }) {
                 <div className="tvk-num" style={{ fontSize: compacto ? 56 : 72, lineHeight: 1, fontWeight: 400 }}>{m.hora}</div>
                 <Dibujo tipo={m.dibujo} ancho={compacto ? 100 : 140} />
                 <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-                  <div className="tvk-cortar" style={{ fontSize: compacto ? 42 : 50, fontWeight: 600, lineHeight: 1.1 }}>{m.obra || m.titulo}{m.obra && <span style={{ fontSize: compacto ? 34 : 40, color: CLARO, fontWeight: 400 }}> {m.titulo}</span>}</div>
+                  <div className="tvk-cortar" style={{ fontSize: compacto ? 42 : 50, fontWeight: 600, lineHeight: 1.1 }}>{m.obra || m.titulo}{m.obra && <span style={{ color: TITULO, fontWeight: 400 }}> {m.titulo}</span>}</div>
                   <div className="tvk-cortar" style={{ fontSize: compacto ? 26 : 30, color: CLARO }}><span style={{ color: m.color }}>{m.recursos}</span>{m.ruta && <span> · {m.ruta}</span>}</div>
                 </div>
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 6 }}>

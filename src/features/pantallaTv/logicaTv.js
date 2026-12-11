@@ -2,7 +2,9 @@
 // y qué placas entran en la vuelta. Sin React, para poder probarla sola.
 
 // Umbrales (se ajustan acá).
-export const MOVIMIENTOS_DIA_CARGADO = 5; // desde cuántos movimientos un día tiene placa propia
+// Desde cuántos movimientos un día tiene placa propia. Va de la mano con la semana,
+// que en cada fila muestra 2 tarjetas: desde 3, el resto se ve en la placa del día.
+export const MOVIMIENTOS_DIA_CARGADO = 3;
 // Pleamar «alta» para el astillero. La tabla de San Fernando tiene pleamar media 1,19 m
 // y máxima 1,74 m: con 1,40 entraba casi todos los días, por eso arranca en 1,60.
 export const PLEAMAR_ALTA = 1.6;
@@ -183,7 +185,7 @@ export function rioAlto(rio, dias) {
 export function turnos({ dias, movsPorDia, rio }) {
   const t = [{ k: "semana", s: SEGUNDOS.semana, nombre: "PRÓXIMOS 5 DÍAS" }];
   for (const d of dias) {
-    if ((movsPorDia[d.fecha] || []).length >= MOVIMIENTOS_DIA_CARGADO && t.filter((x) => x.k === "dia").length < 2) {
+    if ((movsPorDia[d.fecha] || []).length >= MOVIMIENTOS_DIA_CARGADO && t.filter((x) => x.k === "dia").length < 3) {
       t.push({ k: "dia", fecha: d.fecha, s: SEGUNDOS.dia, nombre: d.esHoy ? "HOY" : `${d.largo} ${d.num}` });
     }
   }
