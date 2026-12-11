@@ -310,15 +310,73 @@ const Flechita = ({ baja, tam = 54, color }) => (
   <svg width={tam} height={tam} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none", transform: baja ? "none" : "rotate(180deg)" }}><path d="M12 4v16" /><path d="m18 14-6 6-6-6" /></svg>
 );
 
+// Curva de -12 h a +12 h: lo medido (agua) y lo que se espera (pronóstico del SHN, o la tabla).
+// Las mareas que vienen van escritas sobre la curva con cuánto falta: así no hacen falta tarjetas aparte.
+function CurvaDelDia({ rio, proximos, ahora }) {
+  const W = 980, H = 380, PADL = 70, PADR = 20, PADT = 96, PADB = 46;
+  const t0 = ahora.getTime() - 12 * 3600_000, t1 = ahora.getTime() + 12 * 3600_000;
+  const serie = (rio?.serie || []).map((p) => ({ ...p, ts: new Date(p.t).getTime() })).filter((p) => p.ts >= t0 && p.ts <= t1);
+  const medidos = serie.filter((p) => p.medida != null);
+  const ultimo = medidos[medidos.length - 1];
+  // Lo que se espera: desde el último dato medido, pasando por las mareas del pronóstico.
+  let espera = [];
+  if (ultimo && proximos.length) {
+    const pts = [{ ts: ultimo.ts, v: ultimo.medida }, ...proximos.filter((e) => e.cuando.getTime() <= t1).map((e) => ({ ts: e.cuando.getTime(), v: e.altura }))];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      for (let k = 0; k <= 20; k++) { const f = k / 20; espera.push({ ts: a.ts + (b.ts - a.ts) * f, v: a.v + (b.v - a.v) * (1 - Math.cos(Math.PI * f)) / 2 }); }
+    }
+  } else {
+    espera = serie.filter((p) => !ultimo || p.ts >= ultimo.ts).map((p) => ({ ts: p.ts, v: p.tabla }));
+  }
+  const vmax = Math.max(2, ...medidos.map((p) => p.medida), ...espera.map((p) => p.v)) + 0.3;
+  const x = (ts) => PADL + (ts - t0) / (t1 - t0) * (W - PADL - PADR);
+  const y = (v) => PADT + (1 - v / vmax) * (H - PADT - PADB);
+  const camino = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${x(p.ts).toFixed(1)} ${y(p.v).toFixed(1)}`).join(" ");
+  const ptsMedidos = medidos.map((p) => ({ ts: p.ts, v: p.medida }));
+  const area = ptsMedidos.length > 1 ? `${camino(ptsMedidos)} L${x(ultimo.ts).toFixed(1)} ${y(0)} L${x(ptsMedidos[0].ts).toFixed(1)} ${y(0)} Z` : "";
+  const horas = [];
+  for (let h = Math.ceil(t0 / 10_800_000) * 10_800_000; h <= t1; h += 10_800_000) horas.push(h);
+  const metrosEje = [];
+  for (let v = 0; v <= vmax; v += 1) metrosEje.push(v);
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", flex: 1, minHeight: 0 }} preserveAspectRatio="xMidYMid meet">
+      <defs><linearGradient id="tv-agua" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#38bdf8" stopOpacity=".55" /><stop offset="1" stopColor="#1d4ed8" stopOpacity=".08" /></linearGradient></defs>
+      {metrosEje.map((v) => <g key={v}><line x1={PADL} x2={W - PADR} y1={y(v)} y2={y(v)} stroke={LINEA} /><text x={PADL - 12} y={y(v) + 9} textAnchor="end" fontSize="26" fill={T3} fontFamily="Outfit">{v} m</text></g>)}
+      {horas.map((h) => <text key={h} x={x(h)} y={H - 10} textAnchor="middle" fontSize="24" fill={T3} fontFamily="Outfit">{String(new Date(h).getHours()).padStart(2, "0")} h</text>)}
+      {area && <path d={area} fill="url(#tv-agua)" />}
+      {ptsMedidos.length > 1 && <path className="tv-draw" d={camino(ptsMedidos)} fill="none" stroke="#7eb3ff" strokeWidth="6" strokeLinejoin="round" />}
+      {espera.length > 1 && <path d={camino(espera)} fill="none" stroke={BLANCO} strokeOpacity=".75" strokeWidth="4" strokeDasharray="10 10" />}
+      <line x1={x(ahora.getTime())} x2={x(ahora.getTime())} y1={PADT - 10} y2={H - PADB} stroke={BLANCO} strokeOpacity=".5" strokeWidth="2" />
+      {ultimo && <circle cx={x(ultimo.ts)} cy={y(ultimo.medida)} r="11" fill={BLANCO} />}
+      {proximos.filter((e) => e.cuando.getTime() <= t1).map((e) => {
+        const cx = x(e.cuando.getTime()), cy = y(e.altura), arriba = e.tipo === "pleamar";
+        const ancla = cx > W - 170 ? "end" : cx < PADL + 170 ? "start" : "middle";
+        const lx = ancla === "end" ? W - PADR : cx;
+        const color = arriba ? "#a5f3fc" : "#ddd6fe";
+        const y1 = arriba ? cy - 58 : cy + 46, y2 = y1 + 32;
+        return (
+          <g key={e.cuando.getTime()} fontFamily="Outfit">
+            <circle cx={cx} cy={cy} r="11" fill={arriba ? "#67e8f9" : "#a78bfa"} />
+            <text x={lx} y={y1} textAnchor={ancla} fontSize="32" fontWeight="700" fill={color}>{arriba ? "Pleamar" : "Bajamar"} {e.hora} · {metros(e.altura)} m</text>
+            <text x={lx} y={y2} textAnchor={ancla} fontSize="26" fontWeight="500" fill={T2}>{faltaTexto(e.faltan)}</text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
 // Cada dato una sola vez (11/12): la regla muestra dónde está el agua, el número grande
-// cuánto es y si sube o baja, las tarjetas lo que viene y la lista los días siguientes.
+// cuánto es y si sube o baja, la curva lo que pasó y lo que viene (con las mareas
+// escritas encima) y la lista las pleamares de los días siguientes.
 export function PlacaRio({ rio, dias, reloj, hoy, sigue, barra }) {
   const ahora = new Date();
   const actual = rio?.actual;
   const tend = rio?.tendencia;
   const baja = tend?.direccion === "baja";
   const quieto = tend && !/baja|sube/.test(tend.direccion || "");
-  const proximos = proximosExtremos(rio, ahora, 2);
+  const proximos = proximosExtremos(rio, ahora, 3);
   const pron = rio?.pronostico;
   const avisos = rio?.avisos || [];
   const diferencia = actual && actual.tabla != null ? Math.round((actual.altura - actual.tabla) * 100) : null;
@@ -331,13 +389,13 @@ export function PlacaRio({ rio, dias, reloj, hoy, sigue, barra }) {
     <div style={{ width: 1920, height: 1080, padding: "44px 60px 30px", display: "flex", flexDirection: "column", gap: 20, background: FONDO, overflow: "hidden" }}>
       <Encabezado titulo="EL RÍO" reloj={reloj} />
       {aviso && <div className="tv-up" style={{ animationDelay: ".3s" }}><Aviso texto={aviso} tam={34} /></div>}
-      <main style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "320px minmax(0, 1fr) 520px", gap: 44 }}>
+      <main style={{ flex: 1, minHeight: 0, display: "grid", gridTemplateColumns: "300px minmax(0, 1fr) 440px", gap: 44 }}>
         <Regla altura={actual?.altura ?? null} />
 
-        <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 24, minHeight: 0 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 30, minHeight: 0 }}>
           <div className="tv-up" style={{ display: "flex", flexDirection: "column", gap: 10, animationDelay: ".3s" }}>
             <div style={{ fontSize: 26, letterSpacing: ".3em", color: T2, fontWeight: 700 }}>AHORA</div>
-            <div className="tvk-num" style={{ fontSize: 230, lineHeight: 0.85, fontWeight: 500 }}>{actual ? metros(actual.altura) : "—"}<span style={{ fontSize: 70, fontWeight: 400, color: T3 }}> m</span></div>
+            <div className="tvk-num" style={{ fontSize: 190, lineHeight: 0.85, fontWeight: 500 }}>{actual ? metros(actual.altura) : "—"}<span style={{ fontSize: 70, fontWeight: 400, color: T3 }}> m</span></div>
             {tend && !quieto && (
               <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 44, fontWeight: 700, color: baja ? "#c4b5fd" : "#67e8f9" }}>
                 <Flechita baja={baja} tam={52} color="currentColor" />{baja ? "BAJANDO" : "SUBIENDO"}
@@ -349,18 +407,14 @@ export function PlacaRio({ rio, dias, reloj, hoy, sigue, barra }) {
               <div style={{ fontSize: 32, fontWeight: 500, color: T2 }}>{Math.abs(diferencia)} cm {diferencia > 0 ? "más alto" : "más bajo"} que la tabla de mareas</div>
             )}
           </div>
-          <div className="tv-up" style={{ display: "flex", gap: 20, animationDelay: ".45s" }}>
-            {proximos.map((e) => (
-              <div key={e.cuando.getTime()} className="tvk-num" style={{ flex: "1 1 0", display: "flex", flexDirection: "column", gap: 8, padding: "24px 28px", borderRadius: 3, background: "rgba(255,255,255,0.05)", border: `1px solid ${LINEA}`, borderTop: `5px solid ${e.tipo === "pleamar" ? "#67e8f9" : "#a78bfa"}` }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 26, letterSpacing: ".2em", fontWeight: 700, color: e.tipo === "pleamar" ? "#a5f3fc" : "#ddd6fe" }}>
-                  <Flechita baja={e.tipo === "bajamar"} tam={32} color="currentColor" />{e.tipo === "pleamar" ? "PLEAMAR" : "BAJAMAR"}
-                </div>
-                <div style={{ fontSize: 84, lineHeight: 1, fontWeight: 600 }}>{e.hora}</div>
-                <div style={{ fontSize: 46, lineHeight: 1.1, fontWeight: 700, whiteSpace: "nowrap" }}>{metros(e.altura)} m</div>
-                <div style={{ fontSize: 30, fontWeight: 500, color: T2 }}>{faltaTexto(e.faltan)}</div>
-              </div>
-            ))}
-          </div>
+          <section className="tv-up" style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 6, animationDelay: ".45s" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 30, fontSize: 26, fontWeight: 500, color: T2 }}>
+              <span><span style={{ display: "inline-block", width: 36, height: 6, background: "#7eb3ff", verticalAlign: "middle", marginRight: 10 }} />Lo que midió</span>
+              <span><span style={{ display: "inline-block", width: 36, borderTop: "4px dashed rgba(255,255,255,0.75)", verticalAlign: "middle", marginRight: 10 }} />Lo que se espera</span>
+            </div>
+            {(rio?.serie || []).length > 1 ? <CurvaDelDia rio={rio} proximos={proximos} ahora={ahora} />
+              : <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30, color: T3 }}>Sin datos del mareógrafo</div>}
+          </section>
         </div>
 
         <section className="tv-up" style={{ display: "flex", flexDirection: "column", gap: 6, minHeight: 0, animationDelay: ".6s" }}>
