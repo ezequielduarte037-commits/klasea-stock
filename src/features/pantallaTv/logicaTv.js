@@ -49,6 +49,22 @@ export function rangoTexto(fechas) {
   return `${a.getDate()} de ${MESES[a.getMonth()]} al ${b.getDate()} de ${MESES[b.getMonth()]}`;
 }
 
+// Para la ficha del encabezado: «16 DIC» y «11 — 17 DIC» (o «29 DIC — 2 ENE»).
+const mesCorto = (d) => MESES[d.getMonth()].slice(0, 3).toUpperCase();
+export function fechaCorta(f) {
+  const d = desdeIso(f);
+  return `${d.getDate()} ${mesCorto(d)}`;
+}
+export function rangoCorto(fechas) {
+  if (!fechas.length) return "";
+  const a = desdeIso(fechas[0]), b = desdeIso(fechas[fechas.length - 1]);
+  if (a.getMonth() === b.getMonth()) return `${a.getDate()} — ${b.getDate()} ${mesCorto(b)}`;
+  return `${a.getDate()} ${mesCorto(a)} — ${b.getDate()} ${mesCorto(b)}`;
+}
+
+// Letra que se lee sobre el cielo pintado de cada día: oscura en los claros, blanca en los grises.
+export const tintaCielo = (tipo) => (tipo === "sol" || tipo === "nublado" ? "#0b2036" : "#ffffff");
+
 export const COLOR_FERIADO = { navidad: "#34d399", anio: "#a78bfa", patria: "#75aadb", carnaval: "#f472b6", otro: "#7eb3ff" };
 
 // Animación según el feriado.

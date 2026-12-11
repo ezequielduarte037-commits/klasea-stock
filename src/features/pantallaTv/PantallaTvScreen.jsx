@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "@/supabaseClient";
 import { cargarFeriadosAnio } from "@/features/rrhh/feriados";
-import { avisoCorto, avisoDelDia, diasDeLaSemana, iso, leerMovimiento, pleamarDelDia, rangoTexto, tipoClima, turnos } from "./logicaTv";
+import { avisoCorto, avisoDelDia, diasDeLaSemana, iso, leerMovimiento, pleamarDelDia, tipoClima, turnos } from "./logicaTv";
 import { PlacaDia, PlacaRio, PlacaSemana } from "./PlacasTv";
 import "./tv.css";
 
@@ -145,7 +145,7 @@ export default function PantallaTvScreen() {
   } else if (actual.k === "rio") {
     placa = <PlacaRio rio={datos.rio} dias={vista.dias} reloj={reloj} hoy={hoy} sigue={sigue} barra={barra} />;
   } else {
-    placa = <PlacaSemana dias={vista.dias} reloj={reloj} rango={rangoTexto(vista.dias.map((d) => d.fecha))} sigue={sigue} barra={barra} />;
+    placa = <PlacaSemana dias={vista.dias} reloj={reloj} sigue={sigue} barra={barra} />;
   }
 
   return (

@@ -7,7 +7,7 @@
 .tvk .tvk-dibujo{line-height:0;flex:none}
 .tvk .tvk-dibujo svg{display:block}
 /* Modo liviano (?liviano=1): sin animaciones continuas, por si la tele no da. */
-.tvk.liviano .c-lluvia,.tvk.liviano .c-lluvia-corta,.tvk.liviano .c-nube,.tvk.liviano .f-cae,.tvk.liviano .f-sube,.tvk.liviano .f-estalla{display:none}
+.tvk.liviano .c-lluvia,.tvk.liviano .c-lluvia-corta,.tvk.liviano .c-nube,.tvk.liviano .c-vaiven,.tvk.liviano .f-cae,.tvk.liviano .f-sube,.tvk.liviano .f-estalla{display:none}
 .tvk.liviano .veh-rueda,.tvk.liviano .veh-rebote,.tvk.liviano .veh-mece,.tvk.liviano .veh-trabaja,.tvk.liviano .veh-trabaja-h,.tvk.liviano .veh-oruga,.tvk.liviano .veh-viento,.tvk.liviano .wx-drop,.tvk.liviano .wx-flash,.tvk.liviano .wx-drift,.tvk.liviano .wx-spin,.tvk.liviano .wx-glow,.tvk.liviano .c-giro,.tvk.liviano .c-latido,.tvk.liviano .c-flash,.tvk.liviano .f-titila,.tvk.liviano .f-brilla,.tvk.liviano .f-chispa,.tvk.liviano .f-onda{animation:none}
 @keyframes tvkTvUp{from{opacity:0;transform:translateY(28px)}to{opacity:1;transform:none}}
 @keyframes tvkTvFade{from{opacity:0}to{opacity:1}}
@@ -63,6 +63,8 @@
 .tvk .c-lluvia-corta{animation:tvkCLluviaC .8s linear infinite}
 .tvk .c-flash{opacity:0;animation:tvkCFlash 7s linear infinite}
 .tvk .c-nube{animation:tvkCNube 60s linear infinite}
+@keyframes tvkCVaiven{0%,100%{transform:translateX(-22px)}50%{transform:translateX(22px)}}
+.tvk .c-vaiven{animation:tvkCVaiven 12s ease-in-out infinite}
 .tvk .c-giro{animation:tvkCGiro 80s linear infinite}
 .tvk .c-latido{animation:tvkCLatido 6s ease-in-out infinite}
 @keyframes tvkTvSlide{from{opacity:0;transform:translateX(80px)}to{opacity:1;transform:none}}

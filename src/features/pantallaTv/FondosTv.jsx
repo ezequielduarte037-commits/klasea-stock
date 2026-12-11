@@ -113,7 +113,7 @@ export function FondoFeriadoFila({ tipo = "otro", w = 1800, h = 200 }) {
             </g>
           ))}
         </svg>
-        <svg style={{ position: "absolute", right: 360, bottom: 0 }} width={Math.round(h * 0.9)} height={h} viewBox="0 0 340 360" preserveAspectRatio="xMidYMax meet">
+        <svg style={{ position: "absolute", right: 600, bottom: 0 }} width={Math.round(h * 0.9)} height={h} viewBox="0 0 340 360" preserveAspectRatio="xMidYMax meet">
           <path d="M170 60 L250 170 H214 L280 260 H232 L300 340 H40 L108 260 H60 L126 170 H90 Z" fill="rgba(52,211,153,0.07)" stroke="rgba(52,211,153,0.45)" strokeWidth="3" strokeLinejoin="round" />
           {[[150, 120], [196, 132], [128, 205], [176, 214], [224, 198], [100, 292], [146, 300], [196, 296], [246, 288]].map(([x, y], i) => (
             <circle key={i} className="f-titila" cx={x} cy={y} r="7" fill={pal[(i + 1) % 4]} style={{ animationDelay: `${(-(i * 0.53) % 1.6).toFixed(2)}s` }} />
@@ -135,7 +135,7 @@ export function FondoFeriadoFila({ tipo = "otro", w = 1800, h = 200 }) {
         );
       })}
       {tipo === "patria" && <>
-        <div style={{ position: "absolute", right: 380, top: Math.round(h / 2 - 66), display: "flex", opacity: 0.75 }}>
+        <div style={{ position: "absolute", right: 600, top: Math.round(h / 2 - 66), display: "flex", opacity: 0.75 }}>
           {Array.from({ length: 14 }, (_, i) => (
             <div key={i} className="f-onda" style={{ width: 14, display: "flex", flexDirection: "column", animationDelay: `${(-i * 0.13).toFixed(2)}s` }}>
               <div style={{ height: 40, background: "#75aadb" }} />
@@ -148,6 +148,67 @@ export function FondoFeriadoFila({ tipo = "otro", w = 1800, h = 200 }) {
       </>}
       {tipo === "carnaval" && <Papelitos colores={pal} azar={azar} cantidad={30} />}
       {tipo !== "patria" && tipo !== "carnaval" && <Chispas pal={pal} azar={azar} cantidad={16} />}
+    </div>
+  );
+}
+
+// ── Cielo pintado (modelo «cada día con su cielo», 11/12) ─────────────────────
+// La fila del día es una franja de cielo según el pronóstico: celeste con sol amarillo,
+// gris con nubes, lluvia o tormenta con rayo. El amarillo va sólo en el sol (Ezequiel
+// no quiere amarillo en la interfaz, pero el sol lo pidió así).
+const CIELO_PINTADO = { sol: ["#2f8fdb", "#9ad4f6"], nublado: ["#7f95aa", "#c7d3de"], lluvia: ["#56636f", "#909ca8"], tormenta: ["#1f2630", "#465160"] };
+const SIN_CIELO = ["#1b222c", "#2c3541"];
+const AMARILLO_SOL = "#ffcf33";
+const NUBE_CIELO = { nublado: "#f4f7fa", lluvia: "#c3ccd5", tormenta: "#5c6776" };
+
+function SolPintado({ tam, x, y, apagado }) {
+  return (
+    <div style={{ position: "absolute", left: x, top: y, width: 0, height: 0, opacity: apagado ? 0.9 : 1 }}>
+      <div className="c-latido" style={{ position: "absolute", left: -tam * 1.9, top: -tam * 1.9, width: tam * 3.8, height: tam * 3.8, borderRadius: "50%", background: `radial-gradient(circle, rgba(255,247,194,0.9) 0%, rgba(255,207,51,0.42) 30%, rgba(255,207,51,0) 68%)` }} />
+      {!apagado && (
+        <svg className="c-giro" viewBox="-100 -100 200 200" style={{ position: "absolute", left: -tam, top: -tam, width: tam * 2, height: tam * 2 }}>
+          {Array.from({ length: 12 }, (_, i) => <line key={i} x1="0" y1="-66" x2="0" y2="-92" stroke={AMARILLO_SOL} strokeWidth="9" strokeLinecap="round" transform={`rotate(${i * 30})`} />)}
+        </svg>
+      )}
+      <div style={{ position: "absolute", left: -tam * 0.5, top: -tam * 0.5, width: tam, height: tam, borderRadius: "50%", background: AMARILLO_SOL }} />
+    </div>
+  );
+}
+
+export function CieloPintado({ tipo, intensidad = 50, semilla = 1, solX = "79.5%" }) {
+  const azar = azarCon(semilla);
+  const [a, b] = CIELO_PINTADO[tipo] || SIN_CIELO;
+  const llueve = tipo === "lluvia" || tipo === "tormenta";
+  const inten = Math.max(0, Math.min(100, Number(intensidad) || 0));
+  const gotas = llueve ? Math.min(40, Math.round(14 + inten * 0.3)) : 0;
+  const colorNube = NUBE_CIELO[tipo];
+  return (
+    <div style={{ position: "absolute", inset: 0, overflow: "hidden", background: `linear-gradient(180deg, ${a}, ${b})`, pointerEvents: "none" }} aria-hidden="true">
+      {tipo === "sol" && <SolPintado tam={64} x={solX} y="46%" />}
+      {tipo === "nublado" && <SolPintado tam={50} x={`calc(${solX} + 34px)`} y="36%" apagado />}
+      {/* Nubes que van y vienen sólo en el cielo abierto (a la derecha): cruzando toda la
+          fila, por debajo del velo, Chrome dejaba rayitas blancas sueltas. */}
+      {colorNube && [[0.64, 0.1, 110], [0.7, 0.56, 95]].map(([x, y, nw], i) => (
+        <svg key={`n${i}`} className="c-vaiven" viewBox="0 0 200 90" style={{ position: "absolute", left: `${x * 100}%`, top: `${y * 100}%`, width: nw, height: Math.round(nw * 0.45), animationDuration: `${Math.round(9 + azar(i, 7) * 6)}s`, animationDelay: `${-Math.round(azar(i, 9) * 10)}s`, opacity: 0.6 }}>
+          <path d={NUBE} fill={colorNube} />
+        </svg>
+      ))}
+      {/* La nube fija al lado de la temperatura: el «ícono» del día, grande. */}
+      {colorNube && (
+        <svg viewBox="0 0 200 90" style={{ position: "absolute", left: `calc(${solX} - 92px)`, top: tipo === "nublado" ? "40%" : "18%", width: 150, height: 68 }}>
+          <path d={NUBE} fill={colorNube} opacity={tipo === "tormenta" ? 1 : 0.95} />
+        </svg>
+      )}
+      {Array.from({ length: gotas }, (_, i) => {
+        const dur = (tipo === "tormenta" ? 0.55 : 0.75) + azar(i, 2) * 0.45;
+        return <div key={`g${i}`} className="c-lluvia-corta" style={{ position: "absolute", top: 0, left: `${Math.round(azar(i, 1) * 1100) / 10}%`, width: 2, height: Math.round(22 + azar(i, 3) * 26), borderRadius: 2, background: "linear-gradient(180deg, rgba(219,231,245,0), rgba(219,231,245,0.75))", opacity: 0.4 + azar(i, 5) * 0.45, animationDuration: `${dur.toFixed(2)}s`, animationDelay: `${(-azar(i, 4) * dur * 3).toFixed(2)}s` }} />;
+      })}
+      {tipo === "tormenta" && <>
+        <div className="c-flash" style={{ position: "absolute", inset: 0, background: "radial-gradient(60% 120% at 80% 0%, rgba(226,232,255,0.45), rgba(167,139,250,0.12) 55%, transparent 80%)", animationDelay: `${(-azar(0, 11) * 7).toFixed(2)}s` }} />
+        <svg viewBox="0 0 40 100" style={{ position: "absolute", left: `calc(${solX} - 30px)`, top: "48%", width: 38, height: 84, filter: "drop-shadow(0 0 10px rgba(167,139,250,0.9))" }}>
+          <path className="wx-flash" d="M26 0 L8 46 H20 L10 100 L34 36 H22 L32 0 Z" fill="#f5f3ff" />
+        </svg>
+      </>}
     </div>
   );
 }
