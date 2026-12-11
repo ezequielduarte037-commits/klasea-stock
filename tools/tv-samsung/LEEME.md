@@ -11,15 +11,24 @@ Toda la pantalla vive en el sistema (`src/features/pantallaTv/`) y los datos en 
 
 ## Instalar en la tele
 
+Instalada el 11/12/2026 en la UN32H5000FGXZB (Tizen 8.0, IP 192.168.0.90), perfil de certificado `klasea-tv`
+(en `C:\Users\ezequ\SamsungCertificate`). El certificado de distribuidor sólo vale para el DUID de esa tele.
+
 1. En la tele: Apps → en el control, 1 2 3 4 5 → Developer mode **On** → IP de la PC → apagar y prender.
-2. En la PC, Tizen Studio con la extensión **TV Extensions** y **Samsung Certificate Extension**.
+2. En la PC, Tizen Studio con Certificate Manager, **Samsung Certificate Extension** y herramientas de TV:
+   `instalar-tizen.ps1` (como administrador; `-SoloPaquetes` si la base ya está). El gestor de paquetes
+   corre directo con Java porque su lanzador `.exe` se traba al actualizarse solo. Si el Certificate
+   Manager no abre con doble clic, arrancarlo con `jdk\bin\java.exe -jar plugins\org.eclipse.equinox.launcher_*.jar`
+   desde `tools\certificate-manager`.
 3. Certificate Manager → nuevo certificado **Samsung** (TV) → iniciar sesión con la cuenta Samsung →
    en el certificado de distribuidor, agregar el DUID de la tele (aparece al conectarla con `sdb`).
 4. Desde la carpeta de tools de Tizen Studio:
    ```
    sdb connect <IP de la tele>
-   tizen package -t wgt -s <perfil del certificado> -- C:\klasea-stock\tools\tv-samsung\build
-   tizen install -n Logistica.wgt -t <nombre de la tele que muestra sdb devices> -- C:\klasea-stock\tools\tv-samsung\build
+   tizen package -t wgt -s klasea-tv -- C:\klasea-stock\tools\tv-samsung\build
+   (renombrar el .wgt a Logistica.wgt)
+   tizen install -n Logistica.wgt -s <IP de la tele>:26101 -- C:\klasea-stock\tools\tv-samsung\build
+   tizen run -p KlaseATv01.Logistica -s <IP de la tele>:26101
    ```
 5. En la tele: Configuración → General → Administrador del sistema → apagado automático **Off**,
    y en Funciones inteligentes, **Autoejecutar última aplicación On** (así al prender vuelve a la app).

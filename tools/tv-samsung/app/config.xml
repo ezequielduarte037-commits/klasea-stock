@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://klasea.local/tvlogistica" version="1.0.0" viewmodes="maximized">
-  <tizen:application id="KlaseATv0.Logistica" package="KlaseATv0" required_version="2.3"/>
+  <tizen:application id="KlaseATv01.Logistica" package="KlaseATv01" required_version="2.3"/>
   <name>Logística Klase A</name>
   <icon src="icon.png"/>
   <content src="index.html"/>
